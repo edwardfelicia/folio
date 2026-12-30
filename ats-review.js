@@ -27,8 +27,42 @@
     if (/\b(preferred|desirable|nice to have|bonus|plus|advantage|ideally)\b/i.test(line))return 'Preference';
     return 'Requirement';
   }
-  function requirements(posting) {
-    return String(posting||'').split(/\n+|(?<=[.!?])\s+/).map(s=>s.replace(/^\s*[-*•]\s*/,'').trim()).filter(Boolean).map((text,i)=>({id:'req-'+(i+1),text,kind:classify(text),mandatory:/\b(must|required|minimum|mandatory|essential|at least)\b/i.test(text)}));
+  const qualificationHeading=/^(?:what we (?:look for|are looking for)|requirements?|qualifications?|minimum qualifications?|preferred qualifications?|must[- ]haves?|you (?:have|bring)|who you are|skills (?:and experience|required)|experience required)\s*:?\s*$/i;
+  const nonQualificationHeading=/^(?:about (?:us|the role|you)|company|overview|benefits?|perks?|what we offer|how to apply|application process|responsibilities|your (?:responsibilities|tasks|role)|what you(?:'ll| will) do|process|salary|compensation|our team|job description)\s*:?\s*$/i;
+  function postingLines(posting){
+    const raw=String(posting||'').replace(/\r/g,'').split(/\n/);
+    const out=[];let section='other';
+    for(const line of raw){
+      const value=line.trim().replace(/^\s*(?:[-*•]|\d+[.)])\s*/,'').trim();
+      if(!value)continue;
+      const isQual=qualificationHeading.test(value),isOther=nonQualificationHeading.test(value);
+      if(isQual)section='qualification';
+      else if(isOther)section='other';
+      const heading=isQual||isOther||(/^.{3,70}:$/.test(value)&&!/[.!?]/.test(value.slice(0,-1)));
+      const segments=heading?[value]:value.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
+      for(const text of segments){
+        const preferred=/\b(preferred|desirable|nice to have|bonus|advantage|ideally)\b/i.test(text);
+        const direct=/\b(must|required|minimum|mandatory|essential|at least|proficient|experience with|years? of experience)\b/i.test(text);
+        const kind=heading?'Instruction':preferred?'Preference':
+          section==='qualification'||direct?'Requirement':'Instruction';
+        out.push({text,kind,mandatory:kind==='Requirement'&&/\b(must|required|minimum|mandatory|essential|at least)\b/i.test(text)});
+      }
+    }
+    return out;
+  }
+  function requirements(posting){
+    return postingLines(posting).map((r,i)=>({...r,id:'req-'+(i+1),
+      key:'line-'+digest(normalize(r.text))}));
+  }
+  function markOtherInstructions(decisions=[],posting=''){
+    const lines=requirements(posting),lookup=new Map(decisions.map(x=>[x.key||normalize(x.text||''),x]));
+    return lines.map(r=>{
+      const previous=lookup.get(r.key)||lookup.get(normalize(r.text))||{};
+      if(r.kind==='Requirement'||r.kind==='Preference')
+        return {...previous,id:r.id,key:r.key,text:r.text,kind:previous.kind||r.kind};
+      return {...previous,id:r.id,key:r.key,text:r.text,kind:'Instruction',state:'Unverified',
+        reviewed:false,evidenceId:null};
+    });
   }
   function evidencePool(profile) {
     const pool=[];
@@ -43,7 +77,7 @@
   }
   function mapRequirements(posting, profile, decisions=[]) {
     const pool=evidencePool(profile);
-    const overrides = new Map(decisions.map((r,i)=>[r?.id||'req-'+(i+1),r]));
+    const overrides = new Map(decisions.flatMap((r,i)=>[[r?.key||'line-'+digest(normalize(r?.text||'')),r],[r?.id||'req-'+(i+1),r]]));
     return requirements(posting).map((r,i)=>{
       const tokens=words(r.text);
       const candidates=pool.map(e=>{
@@ -51,7 +85,7 @@
         return {...e,overlap};
       }).sort((a,b)=>b.overlap.length-a.overlap.length);
       const best=candidates[0]||null;
-      const prior=overrides.get(r.id)||{};
+      const prior=overrides.get(r.key)||overrides.get(r.id)||{};
       const candidate=best?.overlap.length?best.id:null;
       const evidenceId=prior.evidenceId===undefined?candidate:pool.find(e=>e.id===prior.evidenceId)?.id||null;
       const decision=['Supported','Partial','Unverified','Missing'].includes(prior.state)?prior.state:'Unverified';
@@ -141,7 +175,7 @@
       ats:{checks:checks||[],parserVerification:'pending external ATS validation'},
       privacy:'Local application planning record. Do not post publicly or submit automatically.'};
   }
-  const api={words,normalize,jobKey,digest,classify,requirements,evidencePool,mapRequirements,coverage,atsSourceChecks,exportChecks,duplicateDrafts,handoff};
+  const api={words,normalize,jobKey,digest,classify,requirements,evidencePool,mapRequirements,coverage,atsSourceChecks,exportChecks,duplicateDrafts,postingLines,markOtherInstructions,handoff};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(host)host.FolioATS=api;
 })(typeof window!=='undefined'?window:null);
