@@ -1,10 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Folio | Résumé builder</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script defer src="source-review.js"></script><script defer src="ats-review.js"></script><script defer src="folio-browser-renderer.js"></script><script defer src="folio-drive.js"></script><script defer src="folio-import.js"></script><script defer src="folio-diagnostics.js"></script><script defer src="folio-tracker.js"></script><script defer src="app.js"></script><script defer src="folio-workflow.js"></script></head>
-<body><header><strong><i>F</i> Folio</strong><span>Résumé builder</span><small id="version" title="Screenshot-friendly app version">v0.5.0</small><small id="status" role="status"></small><button id="save">Save draft</button><button id="download" class="primary" disabled>Download PDF ↓</button><button id="downloadDocx" disabled>Download DOCX ↓</button></header>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script defer src="source-review.js"></script><script defer src="ats-review.js"></script><script defer src="folio-browser-renderer.js"></script><script defer src="folio-drive.js"></script><script defer src="folio-import.js"></script><script defer src="folio-diagnostics.js"></script><script defer src="folio-fastpath.js"></script><script defer src="folio-tracker.js"></script><script defer src="app.js"></script><script defer src="folio-workflow.js"></script><script defer src="folio-fastpath-ui.js"></script></head>
+<body><header><strong><i>F</i> Folio</strong><span>Résumé builder</span><small id="version" title="Screenshot-friendly app version">v0.5.1</small><small id="status" role="status"></small><button id="save">Save draft</button><button id="download" class="primary" disabled>Download PDF ↓</button><button id="downloadDocx" disabled>Download DOCX ↓</button></header>
 <main><article>
 <div class="row"><select id="drafts" aria-label="Saved drafts"></select><button id="newJob">+ New job</button><button id="duplicate">Duplicate</button><button id="remove">Delete</button></div>
-<div id="tag"></div><h1 id="name"></h1><p id="source"></p><p id="duplicateNotice" role="status" aria-live="polite"></p>
+<div id="inlineNotice" role="status" aria-live="polite"></div>
+ <div id="inlineConfirm" role="group" aria-live="assertive" hidden>
+   <p id="confirmText"></p><button id="confirmYes" type="button">Confirm action</button><button id="confirmNo" type="button">Cancel</button>
+ </div><div id="tag"></div><h1 id="name"></h1><p id="source"></p><p id="duplicateNotice" role="status" aria-live="polite"></p>
 <nav><button data-page="job">Posting</button><button data-page="facts">Evidence</button><button data-page="review">Review</button></nav>
 <section id="job">
 <div class="entry" id="workflow">
@@ -24,7 +27,8 @@
 </details>
 <p role="status" id="setupStatus"></p><button id="rememberSetup">Save setup on this browser</button></details>
 <div class="row"><button id="sync">Load tracker jobs</button><button id="pickTracker">Choose tracker</button></div>
-<label>Open jobs<select id="chooseJob"><option value="">Refresh to choose a job</option></select></label>
+<label>Open jobs<select id="chooseJob" data-agent="tracker-job"><option value="">Refresh to choose a job</option></select></label>
+ <button id="runJob" class="primary" data-agent="run-job">Run job: load master, prioritize evidence, check fit</button>
 <p id="history"></p>
 <details><summary>Offline job and recovery</summary>
 <label>Import job JSON (title, employer, url, posting, optional jobId, requirements and questions)<input type="file" id="intakeFile" accept=".json"></label>
@@ -38,8 +42,14 @@
 </div>
 <div class="grid"><label>Job title<input id="title"></label><label>Employer (optional)<input id="employer"></label><label>Board<input id="board"></label><label>Application date<input type="date" id="date"></label></div>
 <label>Posting URL<input id="url" type="url"></label>
-<label>Full posting<textarea id="posting" rows="7" placeholder="Paste the job description and requirements"></textarea></label>
-<label class="check"><input type="checkbox" id="proceed">Gate 1 · I chose Proceed for this exact posting after checking eligibility, remote location, pay, qualifications, exclusions and duplicate history. Watch or Skip means leave this unchecked.</label>
+<label>Full posting<textarea id="posting" data-agent="posting" rows="7" placeholder="Paste the job description and requirements"></textarea></label>
+ <details id="jobOverrides"><summary>Tailor this job only (master stays unchanged)</summary>
+ <p>Headline, summary and skills here change only this job's PDF/DOCX. No master version, Gate 1, requirement decisions, selected bullets or draft history are reset.</p>
+ <label>Job-specific headline<input id="ovHeadline" data-agent="override-headline"></label>
+ <label>Job-specific summary<textarea id="ovSummary" rows="3" data-agent="override-summary"></textarea></label>
+ <label>Job-specific skills<textarea id="ovSkills" rows="3" data-agent="override-skills"></textarea></label>
+ </details>
+<label class="check"><input type="checkbox" id="proceed" data-agent="gate1">Gate 1 · I chose Proceed for this exact posting after checking eligibility, remote location, pay, qualifications, exclusions and duplicate history. Watch or Skip means leave this unchecked.</label>
 <button id="analyze" class="primary">Review evidence →</button>
 <details id="library"><summary>Source library</summary>
 <p>Advanced JSON tools. For guided review use Load My Master Résumé above. Replace every fictional field with verified public wording. Use a new version for each revision. Mark each eligible bullet approved. Keep files outside this repository.</p>
@@ -69,16 +79,18 @@
 <details><summary>Private drafts and storage</summary><p>Save stores this job and source in this browser on this computer in plain text. Delete removes the selected saved copy. Use downloaded specs for backup. Imported specs require fresh confirmation.</p>
 <label>Reopen job spec<input type="file" id="importJob" accept=".json"></label><button id="sample">Open fictional example</button></details>
 </section>
-<section id="facts" hidden><p>Compare posting lines with the source. Shared words suggest possible matches. Verify the meaning yourself.</p><div id="matches"></div>
-<div class="entry"><h2>Screening audit</h2><p>Evidence candidates do not equal verified qualifications. Confirm each requirement below. Mandatory gaps and missing facts remain visible. Only reviewed requirements count toward the 50% rule.</p><pre id="atsSummary" aria-live="polite"></pre></div><h2>Selected experience</h2><button id="sort">Prioritize matching bullets</button><div id="roles"></div><button data-page="review" class="primary">Check export →</button></section>
-<section id="review" hidden><h2>Application handoff</h2><button id="proof">Download Word proof for inspection</button><p>Gate 2 · Send / Edit / Stop remains pending in the operation.</p><p>Review both pages, career claims and the employer's requested file type. PDF and DOCX are for employers; the handoff stays private.</p><label class="check"><input type="checkbox" id="visual">I checked both PDF and Word pages, wording, privacy and destination sharing. I approve these files for saving.</label><pre id="report"></pre><pre id="atsWarnings"></pre>
+<section id="facts" hidden><p>Compare posting lines with the source. Shared words suggest possible matches. Verify the meaning yourself.</p><button id="markInstructions" data-agent="mark-nonrequirements">Mark all unreviewed non-requirement lines as Instruction</button>
+ <label class="check"><input id="showInstructions" type="checkbox">Show non-requirement lines</label>
+ <div id="matches"></div>
+<div class="entry"><h2>Screening audit</h2><p>Evidence candidates do not equal verified qualifications. Confirm each requirement below. Mandatory gaps and missing facts remain visible. Only reviewed requirements count toward the 50% rule.</p><pre id="atsSummary" aria-live="polite"></pre></div><h2>Selected experience</h2><button id="sort">Prioritize matching bullets</button><div id="roles" data-agent="bullet-picks"></div><button data-page="review" class="primary">Check export →</button></section>
+<section id="review" hidden><h2>Application handoff</h2><button id="proof">Download Word proof for inspection</button><p>Gate 2 · Send / Edit / Stop remains pending in the operation.</p><p>Review both pages, career claims and the employer's requested file type. PDF and DOCX are for employers; the handoff stays private.</p><label class="check"><input type="checkbox" id="visual" data-agent="file-approval">I checked both PDF and Word pages, wording, privacy and destination sharing. I approve these files for saving.</label><pre id="report"></pre><pre id="atsWarnings"></pre>
 <div class="row"><button id="copy">Copy report</button><button id="notes">Save report</button><button id="spec">Save job spec</button><button id="handoff">Export application handoff JSON</button></div><details open><summary>Save reviewed package</summary>
 <label class="check"><input type="checkbox" id="autoDrive" checked>Auto-save approved exports after I confirm both pages</label>
-<button id="saveDrive" class="primary">Save approved package to EJ Resume now</button>
+<button id="saveDrive" data-agent="save-package" class="primary">Save approved package to EJ Resume now</button>
 <pre id="driveStatus" role="status" aria-live="polite">Connect Google once, or choose the synced EJ Resume folder on this computer. A Google OAuth Web Client ID and one-time folder access may be required.</pre>
 <div id="driveFiles"></div>
 </details>
 <details><summary>Version and download diagnostics</summary><p>Only local error codes and version are included; no résumé text, contact details, job posting or tokens.</p><button id="diagnostics">Download diagnostic report</button></details></section>
-</article>
+<details id="agentState"><summary>Agent status (compact JSON, local only)</summary><pre id="compactStatus" data-agent="status-json" aria-live="polite">{}</pre><button id="copyStatus" type="button">Copy status JSON</button></details></article>
 <aside><div class="bar"><b>PDF preview</b><span id="count"></span><button id="zoom">Enlarge</button></div><p id="issue" role="alert"></p><div id="pages"></div></aside></main>
 </body></html>
