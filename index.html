@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Folio | Résumé builder</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
-<body><header><strong><i>F</i> Folio</strong><span>Résumé builder</span><small id="status" role="status"></small><button id="save">Save draft</button><button id="download" class="primary" disabled>Download PDF ↓</button></header>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script defer src="source-review.js"></script><script defer src="ats-review.js"></script><script defer src="folio-browser-renderer.js"></script><script defer src="folio-drive.js"></script><script defer src="folio-import.js"></script><script defer src="folio-diagnostics.js"></script><script defer src="app.js"></script></head>
+<body><header><strong><i>F</i> Folio</strong><span>Résumé builder</span><small id="version" title="Screenshot-friendly app version">v0.4.0</small><small id="status" role="status"></small><button id="save">Save draft</button><button id="download" class="primary" disabled>Download PDF ↓</button><button id="downloadDocx" disabled>Download DOCX ↓</button></header>
 <main><article>
 <div class="row"><select id="drafts" aria-label="Saved drafts"></select><button id="newJob">+ New job</button><button id="duplicate">Duplicate</button><button id="remove">Delete</button></div>
 <div id="tag"></div><h1 id="name"></h1><p id="source"></p>
@@ -15,17 +15,45 @@
 <details id="library"><summary>Source library</summary>
 <p>Use a copy of the sample JSON as a template. Replace every fictional field with verified public wording. Use a new version for each revision. Mark each eligible bullet approved. Keep files outside this repository.</p>
 <button id="template">Get template</button> <button id="editSource">Edit current JSON</button>
-<label>Import source JSON<input id="importSource" type="file" accept=".json"></label>
+<label>Import source JSON<input id="importSource" type="file" accept=".json"></label><details id="masterImport"><summary>Import master PDF, DOCX or TXT for human review</summary>
+<p>Text is extracted in this browser. An open-source PDF or Word parser is loaded from a pinned CDN only when you import that format. No résumé is sent to an AI provider. This import never automatically approves career facts.</p>
+<label>Choose master résumé<input id="masterFile" type="file" accept=".pdf,.docx,.txt,.md"></label>
+<label>Extracted master text<textarea id="masterExtract" rows="9" spellcheck="false" placeholder="Review original wording and correct any extraction issues"></textarea></label>
+<button id="buildMaster">Build UNAPPROVED source draft from extracted text</button><pre id="importWarnings" aria-live="polite"></pre>
+</details>
 <label>Profile JSON<textarea id="profile" rows="10" spellcheck="false"></textarea></label><button id="diff">Compare versions</button><pre id="changes"></pre>
 <label class="check"><input type="checkbox" id="verify">I checked this version against the latest master. All public wording, contact details and figures are approved.</label>
+<div id="sourceDiff" aria-live="polite"></div>
 <button id="applyProfile">Use reviewed version</button></details>
+<details id="guided"><summary>Guided source editor (no JSON needed)</summary>
+<p>Edit one source bullet at a time. Preserve its stable ID, compare old and revised wording, and review every change before using the new version. Your previous job is kept as a separate saved draft. The revised job requires a fresh Gate 1 decision.</p>
+<label>New source version<input id="sourceVersion" placeholder="e.g. Version 2"></label>
+<label>Role<select id="sourceRole"></select></label>
+<label>Bullet ID<select id="sourceBullet"></select></label>
+<label>Revised source wording<textarea id="sourceWording" rows="4" spellcheck="true"></textarea></label>
+<label class="check"><input type="checkbox" id="sourceApproved"> This bullet is verified and approved for public use</label>
+<button id="stageSource">Stage this bullet revision</button>
+<div id="guidedDiff" aria-live="polite"></div>
+<label class="check"><input type="checkbox" id="guidedVerify"> I checked the revised version against my master and approved the public wording.</label>
+<button id="applyGuided" class="primary">Use reviewed version in a new draft</button>
+</details>
 <details><summary>Private drafts and storage</summary><p>Save stores this job and source in this browser on this computer in plain text. Delete removes the selected saved copy. Use downloaded specs for backup. Imported specs require fresh confirmation.</p>
 <label>Reopen job spec<input type="file" id="importJob" accept=".json"></label><button id="sample">Open fictional example</button></details>
 </section>
 <section id="facts" hidden><p>Compare posting lines with the source. Shared words suggest possible matches. Verify the meaning yourself.</p><div id="matches"></div>
-<h2>Selected experience</h2><button id="sort">Prioritize matching bullets</button><div id="roles"></div><button data-page="review" class="primary">Check export →</button></section>
-<section id="review" hidden><h2>Application handoff</h2><p>Review both pages and verify all public claims. Only the PDF is intended for an employer.</p><label class="check"><input type="checkbox" id="visual">I checked both pages for layout, accuracy and privacy.</label><pre id="report"></pre>
-<div class="row"><button id="copy">Copy report</button><button id="notes">Save report</button><button id="spec">Save job spec</button></div></section>
+<div class="entry"><h2>Screening audit</h2><p>Evidence candidates do not equal verified qualifications. Confirm each requirement below. Mandatory gaps and missing facts remain visible. Only reviewed requirements count toward the 50% rule.</p><pre id="atsSummary" aria-live="polite"></pre></div><h2>Selected experience</h2><button id="sort">Prioritize matching bullets</button><div id="roles"></div><button data-page="review" class="primary">Check export →</button></section>
+<section id="review" hidden><h2>Application handoff</h2><p>Review both pages, career claims and the employer's requested file type. PDF and DOCX are for employers; the handoff stays private.</p><label class="check"><input type="checkbox" id="visual">I checked both pages for layout, accuracy and privacy.</label><pre id="report"></pre><pre id="atsWarnings"></pre>
+<div class="row"><button id="copy">Copy report</button><button id="notes">Save report</button><button id="spec">Save job spec</button><button id="handoff">Export application handoff JSON</button></div><details id="driveSettings" open><summary>Automatic saving to EJ Resume on Google Drive</summary>
+<p>Only after Gate 1, verified source, requirement review and visual confirmation. Saves PDF, DOCX and a private application handoff. Gate 2 remains pending; Folio never submits an application.</p>
+<p><a href="https://drive.google.com/drive/folders/16jqZSE0HfeDCG4tTGlYsCekPaw_XG67-" target="_blank" rel="noopener noreferrer">Destination: EJ Resume (Google Drive)</a></p>
+<label>Google OAuth web client ID (public ID, not a secret)<input id="googleClientId" autocomplete="off" placeholder="123456789-abc.apps.googleusercontent.com"></label>
+<div class="row"><button id="connectDrive">Connect Google Drive</button><button id="disconnectDrive">Disconnect</button><button id="chooseLocalDrive">Choose synced Drive folder on this computer</button></div>
+<label class="check"><input type="checkbox" id="autoDrive" checked>Auto-save approved exports after I confirm both pages</label>
+<button id="saveDrive" class="primary">Save approved package to EJ Resume now</button>
+<pre id="driveStatus" role="status" aria-live="polite">Connect Google once, or choose the synced EJ Resume folder on this computer. A Google OAuth Web Client ID and one-time folder access may be required.</pre>
+<div id="driveFiles"></div>
+</details>
+<details><summary>Version and download diagnostics</summary><p>Only local error codes and version are included; no résumé text, contact details, job posting or tokens.</p><button id="diagnostics">Download diagnostic report</button></details></section>
 </article>
 <aside><div class="bar"><b>PDF preview</b><span id="count"></span><button id="zoom">Enlarge</button></div><p id="issue" role="alert"></p><div id="pages"></div></aside></main>
 </body></html>
