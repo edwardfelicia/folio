@@ -75,7 +75,7 @@ async function poll(url){for(let i=0;i<110;i++){try{if((await fetch(url)).ok)ret
     await page.waitForFunction(()=>{
       try{return !!JSON.parse(document.querySelector('#compactStatus').textContent).saved.pdf;}catch{return false;}
     },null,{timeout:30000});
-    const status=JSON.parse(await page.locator('#compactStatus').innerText());
+    const status=JSON.parse(await page.locator('#compactStatus').textContent());
     assert.equal(status.job.gate1,true);assert.equal(status.job.gate2,'PENDING');
     assert.equal(status.pageFit,'two_pages');
     assert.ok(status.saved.pdf.includes(String(i)));
