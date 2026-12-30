@@ -18,6 +18,8 @@
   };
   const configKey='folio.drive.oauth.client.v1';
   const saveKey='folio.drive.autosave.v1';
+  const pickerKey='folio.drive.picker.api.v1';
+  const appIdKey='folio.drive.picker.app.v1';
   function getClientId(){
     try{return localStorage.getItem(configKey)||'';}catch{return '';}
   }
@@ -26,6 +28,58 @@
       'Paste a Google OAuth Web Application client ID, not a password or secret.');
     try{localStorage.setItem(configKey,value);}catch{}
     return value;
+  }
+  function pickerConfig(){
+    try {return {apiKey:localStorage.getItem(pickerKey)||'',
+      appId:localStorage.getItem(appIdKey)||''};}
+    catch{return {apiKey:'',appId:''};}
+  }
+  function setPickerConfig(apiKey,appId){
+    check(/^[a-z0-9_-]{20,}$/i.test(apiKey),'Paste a browser API key, not an OAuth secret.');
+    check(/^\d{6,}$/.test(appId),'Paste the numeric Google Cloud Project Number.');
+    try{localStorage.setItem(pickerKey,apiKey);localStorage.setItem(appIdKey,appId);}catch{}
+  }
+  function loadPickerLibrary(){
+    if(typeof window==='undefined')return Promise.reject(Error('Browser required.'));
+    const boot=()=>new Promise((resolve,reject)=>{
+      google.accounts?.oauth2; // Use the same signed-in Google account as Drive.
+      if(window.google?.picker){resolve();return;}
+      if(!window.gapi){reject(Error('Google Picker loader did not start.'));return;}
+      gapi.load('picker',{callback:resolve,onerror:()=>reject(Error('Google Picker unavailable.'))});
+    });
+    if(window.google?.picker)return Promise.resolve();
+    if(window.gapi)return boot();
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.async=true;
+      script.src='https://apis.google.com/js/api.js';
+      script.onload=()=>boot().then(resolve,reject);
+      script.onerror=()=>reject(Error('Google Picker script blocked by browser or network.'));
+      document.head.append(script);
+    });
+  }
+  async function authorizeFolder(apiKey,appId){
+    check(isConnected(),'Connect Google first so the folder grant uses your approved account.');
+    setPickerConfig(apiKey,appId);
+    await loadPickerLibrary();
+    return new Promise((resolve,reject)=>{
+      try{
+        const view=new google.picker.DocsView(google.picker.ViewId.FOLDERS);
+        view.setIncludeFolders(true);view.setSelectFolderEnabled(true);
+        const picker=new google.picker.PickerBuilder().setOAuthToken(token)
+          .setDeveloperKey(apiKey).setAppId(appId).addView(view)
+          .setCallback(data=>{
+            if(data.action===google.picker.Action.CANCEL){reject(Error('Folder selection canceled.'));return;}
+            if(data.action!==google.picker.Action.PICKED)return;
+            const selected=(data.docs||[])[0]?.id;
+            if(selected!==FOLDER_ID){
+              reject(Error('Choose the exact EJ Resume folder. Nothing was uploaded.'));
+              return;
+            }
+            resolve({id:selected,url:FOLDER_URL});
+          }).build();
+        picker.setVisible(true);
+      }catch(e){reject(e);}
+    });
   }
   function enabled(){
     try{return localStorage.getItem(saveKey)!=='off';}catch{return true;}
@@ -95,7 +149,7 @@
   async function lookup(name,key) {
     const q="'"+FOLDER_ID+"' in parents and name = '"+escapeQuery(name)+
       "' and trashed = false";
-    const query=new URLSearchParams({q,fields:'files(id,name,mimeType,parents,appProperties,webViewLink),nextPageToken',page_size:'100'});
+    const query=new URLSearchParams({q,fields:'files(id,name,mimeType,parents,appProperties,webViewLink),nextPageToken',pageSize:'100'});
     const res=await api('/drive/v3/files?'+query.toString());
     return (res.files||[]).find(file=>file.appProperties?.folioRevision===key &&
       Array.isArray(file.parents) && file.parents.includes(FOLDER_ID));
@@ -172,7 +226,7 @@
       return {files:results,folderUrl:isConnected()?FOLDER_URL:null,key};
     } finally{busy=false;}
   }
-  const apiObject={FOLDER_ID,FOLDER_URL,DRIVE_FILE_SCOPE,getClientId,setClientId,
+  const apiObject={FOLDER_ID,FOLDER_URL,DRIVE_FILE_SCOPE,getClientId,setClientId,pickerConfig,setPickerConfig,authorizeFolder,
     enabled,setEnabled,isConnected,usingDesktop,connect,disconnect,
     chooseDesktopFolder,savePackage,packageItems,fromBase64,digest};
   if(typeof module!=='undefined'&&module.exports)module.exports=apiObject;
