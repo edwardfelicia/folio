@@ -49,7 +49,8 @@
     section(intro,'Experience');
     let previousCompany='';
     for(const role of profile.roles){
-      const g=group(),sameCompany=role.company===previousCompany;
+      const sameCompany=role.company===previousCompany;
+      const g=sameCompany?groups.at(-1):group();
       if(!sameCompany)add(g,role.company,{size:10.5,bold:true,gap:1.8,color:SECTION_COLOR,kind:'company'});
       add(g,role.title+' | '+role.start+' - '+role.end,{size:10.5,bold:true,gap:2,kind:'role'});
       const byId=new Map((role.bullets||[]).map(b=>[b.id,b.text]));
