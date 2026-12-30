@@ -98,10 +98,12 @@ Mechanical Engineering, Example University.
   await page.locator('#reviewMaster button').click();
   assert.ok((await page.locator('#flowStatus').innerText()).includes('Verify the profile'));
   await page.locator('#newJob').click();
+  await page.getByText('Offline job and recovery',{exact:true}).click();
   await page.locator('#recoverOn').check();
   await page.locator('#title').fill('Fictional recovery');
   await page.reload();
   await page.locator('#name').getByText('Operations Manager').waitFor();
+  await page.getByText('Offline job and recovery',{exact:true}).click();
   await page.locator('#recover').click();
   assert.equal(await page.locator('#title').inputValue(),'Fictional recovery');
   assert.equal(await page.locator('#proceed').isChecked(),false);
