@@ -98,6 +98,39 @@
     if(['chooseJob','proceed','visual','posting','drafts'].includes(event.target.id))queueMicrotask(compact);
   });
   function refreshWorkflow(){loadOverrides();compact();}
+  // Public OAuth identifiers and the selected email hint may be persisted.
+  $('googleAccount').value=FolioDrive.savedAccount();
+  $('googleAccount').addEventListener('change',()=>{
+    try{FolioDrive.setAccountHint($('googleAccount').value.trim());
+      info('Account hint saved for future consent restoration. No OAuth token stored.');
+    }catch(e){info(e.message,'error');}
+  });
+  const saveSetup=()=>{
+    try{
+      const client=$('googleClientId').value.trim();
+      if(client)FolioDrive.setClientId(client);
+      const api=$('googleApiKey').value.trim(),app=$('googleAppId').value.trim();
+      if(api&&app)FolioDrive.setPickerConfig(api,app);
+    }catch(e){info(e.message,'error');}
+  };
+  for(const id of ['googleClientId','googleApiKey','googleAppId'])
+    $(id).addEventListener('change',saveSetup);
+  // Best-effort silent restore. Never trigger a Picker from this path; a
+  // consent screen is shown only after the operator clicks Connect.
+  setTimeout(async()=>{
+    if(!FolioDrive.getClientId())return;
+    const restored=await FolioDrive.connectSilent();
+    $('silentAuthStatus').textContent=restored?
+      'Previously granted access restored for this browser session.':
+      'Google could not silently restore access. Click Connect Google once; no file was changed.';
+    if(restored){
+      try{
+        if(FolioDrive.selectedId('tracker')||readLocal('folio.tracker.v5'))
+          await loadJobs(false,true);
+      }catch(e){info('Tracker cannot load silently: '+e.message+'. Reconnect or reselect only if permission was revoked.');}
+    }
+    compact();
+  },0);
   const api={info,compact,refreshWorkflow,runJob,loadOverrides};
   if(host)host.FolioFastUI=api;
   refreshWorkflow();
