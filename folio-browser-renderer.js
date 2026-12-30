@@ -74,60 +74,76 @@
     }
     return [...text].reduce((n,ch)=>n+size*(/[MW@]/.test(ch)?.85:/[il.,':]/.test(ch)?.25:.54),0);
   }
-  function layout(profile, selected) {
-    const groups = [];
-    const group = () => groups.push([]);
-    function add(value,size=11,bold=false,space=5,indent=0,color='#203349',hanging=0) {
-      const words = clean(value).split(' ');
-      const lines = [];
-      for (const word of words) {
-        const n = lines.length-1;
-        const offset = indent + (n>0?hanging:0);
-        if (n>=0 && width(lines[n]+' '+word,size,bold)<=499-offset)
-          lines[n] += ' '+word;
-        else {
-          const next = indent+(lines.length?hanging:0);
-          assert(width(word,size,bold)<=499-next, 'Shorten a long word or URL.');
+  const PAGE_LEFT=43, PAGE_TOP=43, PAGE_CAP=706, TEXT_WIDTH=526;
+  const LINE_HEIGHT=1.19;
+  const fontSize=10;
+  function contactLine(contact) {
+    const parts=String(contact||'').split(/\s*\|\s*/).map(s=>s.trim()).filter(Boolean);
+    const hasLocation=parts.some(s=>/\b(philippines|manila|remote|utc\s*\+?\s*8|quezon|calabarzon)\b/i.test(s));
+    return (hasLocation?parts:['Philippines',...parts]).join(' | ');
+  }
+  function layout(profile, selected, options={}) {
+    const groups=[],newGroup=()=>groups.push([]);
+    function add(text,size=fontSize,bold=false,space=2,indent=0,color='#203349',hanging=0) {
+      const lines=[];
+      for(const word of clean(text).split(' ')){
+        const n=lines.length-1,offset=indent+(n>0?hanging:0);
+        if(n>=0&&width(lines[n]+' '+word,size,bold)<=TEXT_WIDTH-offset)lines[n]+=' '+word;
+        else{
+          const next=indent+(lines.length?hanging:0);
+          assert(width(word,size,bold)<=TEXT_WIDTH-next,'Shorten a long URL or word in the résumé.');
           lines.push(word);
         }
       }
-      lines.forEach((text,i)=>{
-        groups.at(-1).push({text,size,bold,indent:indent+(i?hanging:0),color,
-          step:size*1.36+(i===lines.length-1?space:0),last:i===lines.length-1});
-      });
+      lines.forEach((value,i)=>groups.at(-1).push({
+        text:value,size,bold,indent:indent+(i?hanging:0),color,
+        step:size*LINE_HEIGHT+(i===lines.length-1?space:0),
+        last:i===lines.length-1}));
     }
-    const section = title => add(title,14,true,6,0,'#006b60');
-    group();add(profile.name,24,true,2);
-    add(profile.headline,14,true,3,0,'#006b60');
-    add('Philippines | '+profile.contact,10,false,15);
-    section('Summary');add(profile.summary,11,false,14);
-    for (const [index, role] of profile.roles.entries()) {
-      group();
-      if (index===0) section('Experience');
-      add(role.title+' | '+role.company,12,true,2);
-      add(role.start+' - '+role.end,10,false,6,0,'#466076');
-      const bulletMap=new Map(role.bullets.map(b=>[b.id,b.text]));
-      for (const id of selected[role.id])
-        add('- '+bulletMap.get(id),11,false,5,8,'#203349',width('- ',11,false));
-      groups.at(-1).at(-1).step+=9;
+    const section=s=>add(s,12,true,3,0,'#006b60');
+    newGroup();add(profile.name,20,true,1);
+    add(options.headline||profile.headline,11.5,true,2,0,'#006b60');
+    add(contactLine(profile.contact),9.5,false,6);
+    section('Summary');add(options.summary||profile.summary,10,false,6);
+    newGroup();section('Experience');
+    let previousCompany=null;
+    for(const [i,role] of profile.roles.entries()){
+      const selectedIds=selected[role.id]||[];
+      if(!selectedIds.length)continue;
+      newGroup();
+      const company=role.company.trim();
+      if(company.toLowerCase()!==previousCompany){
+        add(company,10.5,true,1,0,'#203349');
+        previousCompany=company.toLowerCase();
+      }
+      const dates=role.start+' - '+role.end;
+      add(role.title+' | '+dates,10.5,true,1,6,'#203349');
+      const bullets=new Map(role.bullets.map(b=>[b.id,b.text]));
+      for(const id of selectedIds)add('- '+bullets.get(id),10,false,1.5,10,'#203349',width('- ',10,false));
+      groups.at(-1).at(-1).step+=2;
     }
-    for(const field of ['skills','certifications','education']){
-      group();section(field.charAt(0).toUpperCase()+field.slice(1));
-      add(profile[field],11,false,12);
+    for(const [label,field] of [['Skills','skills'],['Certifications','certifications'],['Education','education']]){
+      newGroup();section(label);add(options[field]||profile[field],10,false,5);
     }
-    const height = blocks => blocks.flat().reduce((n,x)=>n+x.step,0);
-    assert(groups.length>=4,'Need at least one role and qualifications.');
-    let split=2, min=Infinity;
-    for(let i=2;i<groups.length;i++){
-      const balance=Math.max(height(groups.slice(0,i)),height(groups.slice(i)));
-      if(balance<min){min=balance;split=i;}
+    const h=items=>items.flat().reduce((sum,row)=>sum+row.step,0);
+    const original=groups.filter(g=>g.length);
+    const candidates=[];
+    for(let split=2;split<original.length;split++){
+      const first=h(original.slice(0,split)),second=h(original.slice(split));
+      candidates.push({split,first,second,overflow:Math.max(0,first-PAGE_CAP)+Math.max(0,second-PAGE_CAP)});
     }
-    const pages=[groups.slice(0,split),groups.slice(split)];
-    assert(Math.max(...pages.map(height))<=708,
-      'Two-page overflow. Shorten or deselect lower-priority source bullets.');
-    assert(Math.min(...pages.map(height))>=150,
-      'Too little content to make a balanced two-page résumé.');
-    return pages;
+    candidates.sort((a,b)=>a.overflow-b.overflow||Math.max(a.first,a.second)-Math.max(b.first,b.second));
+    const best=candidates[0];
+    assert(best,'At least one experience and qualification section are required.');
+    if(best.overflow>0){
+      const worst=best.first>=best.second?1:2,amount=Math.ceil(Math.max(best.first,best.second)-PAGE_CAP);
+      const order=(options.priority||[]).slice().reverse();
+      const suggestions=order.filter(id=>Object.values(selected).some(ids=>ids.includes(id))).slice(0,3);
+      throw Error('Page '+worst+' exceeds the two-page limit by '+amount+' pt. '+
+        'Consider deselecting lower-priority bullets'+(suggestions.length?': '+suggestions.join(', '):'')+
+        '. No bullet was dropped automatically.');
+    }
+    return [original.slice(0,best.split),original.slice(best.split)];
   }
   const asciiPDF = text => Array.from(text).map(ch=>{
     const n=ch.charCodeAt(0);
@@ -144,12 +160,12 @@
     put(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     for(let pi=0;pi<2;pi++){
       put(pi===0?5:7,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(pi===0?6:8)+' 0 R >>');
-      let y=750, cmds=[];
+      let y=792-PAGE_TOP, cmds=[];
       for(const group of pages[pi])for(const row of group){
         const [r,g,b]=hex(row.color);
         cmds.push('BT /F'+(row.bold?'2':'1')+' '+row.size+' Tf '+
           r.toFixed(4)+' '+g.toFixed(4)+' '+b.toFixed(4)+' rg '+
-          (50+row.indent).toFixed(2)+' '+(y-row.size).toFixed(2)+
+          (PAGE_LEFT+row.indent).toFixed(2)+' '+(y-row.size).toFixed(2)+
           ' Td ('+asciiPDF(row.text)+') Tj ET');
         y-=row.step;
       }
@@ -205,11 +221,11 @@
   function paragraph(rows) {
     const first=rows[0],last=rows.at(-1),text=rows.map(row=>row.text).join(' ');
     const bullet=text.startsWith('- ')&&first.indent>=7;
-    const indent=bullet?'<w:ind w:left="330" w:hanging="170"/>':
+    const indent=bullet?'<w:ind w:left="370" w:hanging="170"/>':
       '<w:ind w:left="'+Math.round(first.indent*20)+'"/>';
-    const after=Math.max(0,Math.round((last.step-last.size*1.36)*20));
+    const after=Math.max(0,Math.round((last.step-last.size*LINE_HEIGHT)*20));
     return '<w:p><w:pPr>'+indent+'<w:spacing w:after="'+after+
-      '" w:line="270" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'+
+      '" w:line="285" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'+
       '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'+
       (first.bold?'<w:b/>':'')+'<w:sz w:val="'+Math.round(first.size*2)+'"/>'+
       '<w:color w:val="'+first.color.slice(1).toUpperCase()+'"/></w:rPr>'+
@@ -229,7 +245,7 @@
       }
     }
     body.push('<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'+
-      '<w:pgMar w:top="950" w:right="1037" w:bottom="950" w:left="1037"/>'+
+      '<w:pgMar w:top="860" w:right="860" w:bottom="860" w:left="860"/>'+
       '</w:sectPr>');
     const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
       '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
@@ -263,7 +279,7 @@
   }
   async function render(job) {
     const {profile,demo}=verify(job);
-    const pages=layout(profile,job.selected);
+    const pages=layout(profile,job.selected,job.overrides||{});
     const pdf=pdfBytes(pages,profile),docx=docxBytes(pages);
     const text=pages.map(page=>page.flat().map(row=>row.text).join(' ')).join(' ');
     const name=filename(job,demo);
@@ -273,7 +289,7 @@
       ats_checks:{pdf_pages:2,docx_text_roundtrip:'requires independent parser',
         pdf_text_roundtrip:'requires independent parser',browser_generated:true}};
   }
-  const api={clean,verify,layout,pdfBytes,docxBytes,render,filename};
+  const api={clean,verify,layout,pdfBytes,docxBytes,render,filename,contactLine,PAGE_CAP};
   if(typeof module!=='undefined' && module.exports)module.exports=api;
   if(host)host.FolioBrowser=api;
 })(typeof window!=='undefined'?window:null);
