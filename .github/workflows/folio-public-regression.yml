@@ -22,6 +22,7 @@ jobs:
       - run: node --check app.js && node --check source-review.js && node --check ats-review.js && node --check folio-browser-renderer.js && node --check folio-drive.js && node --check folio-import.js && node --check folio-diagnostics.js
       - run: node --test test_source_review.cjs test_ats_review.cjs test_folio_v04.cjs
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libreoffice-writer >/dev/null
+      - run: FOLIO_REQUIRE_LO=1 node --test test_folio_v04.cjs
       - run: python -m unittest -v
       - run: npm install --no-save playwright@1.66.1 && npx playwright install --with-deps chromium
       - run: node test_static_v04.cjs
