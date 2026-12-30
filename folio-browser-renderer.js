@@ -75,7 +75,7 @@
     return [...text].reduce((n,ch)=>n+size*(/[MW@]/.test(ch)?.85:/[il.,':]/.test(ch)?.25:.54),0);
   }
   const PAGE_LEFT=43, PAGE_TOP=43, PAGE_CAP=706, TEXT_WIDTH=526;
-  const LINE_HEIGHT=1.19;
+  const LINE_HEIGHT=1.16;
   const fontSize=10;
   function contactLine(contact) {
     const parts=String(contact||'').split(/\s*\|\s*/).map(s=>s.trim()).filter(Boolean);
@@ -119,7 +119,7 @@
       const dates=role.start+' - '+role.end;
       add(role.title+' | '+dates,10.5,true,1,6,'#203349');
       const bullets=new Map(role.bullets.map(b=>[b.id,b.text]));
-      for(const id of selectedIds)add('- '+bullets.get(id),10,false,1.5,10,'#203349',width('- ',10,false));
+      for(const id of selectedIds)add('- '+bullets.get(id),10,false,1,10,'#203349',width('- ',10,false));
       groups.at(-1).at(-1).step+=2;
     }
     for(const [label,field] of [['Skills','skills'],['Certifications','certifications'],['Education','education']]){
@@ -225,7 +225,7 @@
       '<w:ind w:left="'+Math.round(first.indent*20)+'"/>';
     const after=Math.max(0,Math.round((last.step-last.size*LINE_HEIGHT)*20));
     return '<w:p><w:pPr>'+indent+'<w:spacing w:after="'+after+
-      '" w:line="285" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'+
+      '" w:line="278" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'+
       '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'+
       (first.bold?'<w:b/>':'')+'<w:sz w:val="'+Math.round(first.size*2)+'"/>'+
       '<w:color w:val="'+first.color.slice(1).toUpperCase()+'"/></w:rPr>'+
