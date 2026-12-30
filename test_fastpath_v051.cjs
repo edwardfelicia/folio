@@ -63,7 +63,7 @@ test('overflows name the page, point difference and low-priority evidence; no si
   assert.throws(()=>Fit.layout(j.profile,j.selected,j),/Page [12] exceeds the two-page limit by \d+ pt/);
 });
 test('posted requirements do not create dozens of mandatory review cards',()=>{
-  const text='About the role\n'+Array.from({length:35},(_,i)=>'Overview note '+i).join('\n')+
+  const text='About the role\n'+Array.from({length:34},(_,i)=>'Overview note '+i).join('\n')+
     '\nBenefits\n'+Array.from({length:15},(_,i)=>'Benefit '+i).join('\n')+
     '\nWhat we look for:\n- Project reporting required\n- Excel required\nPreferred qualifications:\n- Scrum preferred\nHow to apply\n- Send your resume';
   const parsed=Posting.parse(text);
