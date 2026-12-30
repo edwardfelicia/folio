@@ -215,7 +215,17 @@
         selected:job.selected,requirements:handoff.requirements,
         pdf:output.pdf.slice(0,100),docx:output.docx.slice(0,100)}));
       const files=packageItems(job,output,handoff);
-      for(const file of files){
+      for(const [index,file] of files.entries()){
+        if(index===2){
+          // The operator receives verified Drive URLs, not just filenames.
+          const manifest={...handoff,
+            approval:{...handoff.approval,gate2:'PENDING',submission:'NOT_SENT'},
+            exports:{...handoff.exports,
+              pdfLink:results[0]?.webViewLink||null,
+              docxLink:results[1]?.webViewLink||null,
+              folderUrl:isConnected()?FOLDER_URL:null}};
+          file.bytes=encoder.encode(JSON.stringify(manifest,null,2));
+        }
         const k=file.name+'|'+key;
         const item=seen.get(k) ||
           (isConnected() ? await upload(file.name,file.bytes,file.mime,key) :
