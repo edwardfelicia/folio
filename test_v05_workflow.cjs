@@ -19,6 +19,12 @@ test('58 lines with benefits and process do not require manual qualification rev
  const updated=ATS.markOtherInstructions([],lines.join('\n'));
  assert.equal(updated.filter(x=>x.kind==='Instruction').length,55);
 });
+test('mandatory-looking application instructions remain Instruction in process section',()=>{
+ const posting='How to apply\nYou must submit the form.\nWhat we look for\nYou must have Excel experience.';
+ const r=ATS.requirements(posting);
+ assert.equal(r[1].kind,'Instruction');
+ assert.equal(r[3].kind,'Requirement');
+});
 test('posting reorder preserves reviewed decisions by matching text identity',()=>{
  const old='What we look for\nExcel required.\nClickUp preferred.';
  const results=ATS.mapRequirements(old,example,[{id:'req-2',key:'line-'+ATS.digest(ATS.normalize('Excel required.')),text:'Excel required.',
