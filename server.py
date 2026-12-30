@@ -61,17 +61,22 @@ def layout(profile, selected):
     used = set()
     def group():
         groups.append([])
-    def add(value, size=11, bold=False, space=5, indent=0, color='#203349'):
+    def add(value, size=11, bold=False, space=5, indent=0, color='#203349', hanging=0):
         font = 'Helvetica-Bold' if bold else 'Helvetica'
         lines = []
         for word in clean(value).split():
-            check(stringWidth(word,font,size) <= 512-indent, 'Shorten a long word or link.')
-            if lines and stringWidth(lines[-1]+' '+word,font,size) <= 512-indent:
+            current_line = len(lines) - 1
+            current_indent = indent + (hanging if current_line > 0 else 0)
+            if lines and stringWidth(lines[-1]+' '+word, font, size) <= 512-current_indent:
                 lines[-1] += ' '+word
             else:
+                next_indent = indent + (hanging if lines else 0)
+                check(stringWidth(word, font, size) <= 512-next_indent,
+                      'Shorten a long word or link.')
                 lines.append(word)
         for i, line in enumerate(lines):
-            groups[-1].append((line, font, size, indent, color,
+            left = indent + (hanging if i else 0)
+            groups[-1].append((line, font, size, left, color,
                                size*1.36 + (space if i == len(lines)-1 else 0)))
     def section(name):
         add(name, 14, True, 6, color='#006b60')
@@ -107,7 +112,7 @@ def layout(profile, selected):
         add(clean(r['title'])+' | '+clean(r['company']),12,True,2)
         add(r['start']+' - '+r['end'],10,space=6,color='#466076')
         for k in ids:
-            add('- '+clean(items[k]),indent=8)
+            add('- '+clean(items[k]), indent=8, hanging=stringWidth('- ', 'Helvetica', 11))
         groups[-1][-1] = (*groups[-1][-1][:-1],groups[-1][-1][-1]+9)
     for field in ('skills','certifications','education'):
         group()
