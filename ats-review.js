@@ -44,8 +44,8 @@
       for(const text of segments){
         const preferred=/\b(preferred|desirable|nice to have|bonus|advantage|ideally)\b/i.test(text);
         const direct=/\b(must|required|minimum|mandatory|essential|at least|proficient|experience with|years? of experience)\b/i.test(text);
-        const kind=heading?'Instruction':preferred?'Preference':
-          section==='qualification'||direct?'Requirement':'Instruction';
+        const kind=heading?'Instruction':section==='other'?'Instruction':
+          preferred?'Preference':section==='qualification'||direct?'Requirement':'Instruction';
         out.push({text,kind,mandatory:kind==='Requirement'&&/\b(must|required|minimum|mandatory|essential|at least)\b/i.test(text)});
       }
     }
