@@ -116,3 +116,39 @@ test('folder, tracker and master IDs validate without disclosing private IDs in 
   assert.equal(Drive.FOLDER_ID,'16jqZSE0HfeDCG4tTGlYsCekPaw_XG67-');
   assert.ok(!fs.readFileSync('folio-workflow.js','utf8').includes('1dZLKL42KzFD4HjxlffC6riIPRISIvDyz'));
 });
+
+test('all 22 evidence bullets survive PDF and Word round-trip and Word is two pages',async()=>{
+  const {spawnSync}=require('node:child_process'),os=require('node:os'),path=require('node:path');
+  const j=job(),result=await Renderer.render(j);
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'folio-22bullets-'));
+  try{
+    fs.writeFileSync(path.join(folder,'full.pdf'),Buffer.from(result.pdf,'base64'));
+    fs.writeFileSync(path.join(folder,'full.docx'),Buffer.from(result.docx,'base64'));
+    const script=String.raw\`from pypdf import PdfReader
+from docx import Document
+from pathlib import Path
+import sys,os,subprocess,shutil
+folder=Path(sys.argv[1]);pdf=PdfReader(str(folder/'full.pdf'))
+assert len(pdf.pages)==2, 'PDF not 2 pages'
+pt=' '.join(p.extract_text() for p in pdf.pages)
+doc=Document(str(folder/'full.docx'))
+paras=[p for p in doc.paragraphs if p.text.startswith('- ')]
+assert len(paras)==22, 'DOCX lost bullets: %d'%len(paras)
+for i in range(11):
+    assert ('Built and improved internal operational workflows' if i==0 else 'Coordinated parallel customer delivery') in pt
+    assert 'Built an inventory' not in pt
+lo=shutil.which('libreoffice') or shutil.which('soffice')
+if os.getenv('FOLIO_REQUIRE_LO'):
+    assert lo, 'LibreOffice required'
+if lo:
+    out=folder/'converted';out.mkdir()
+    r=subprocess.run([lo,'-env:UserInstallation=file://'+str(folder/'lo-profile'),
+      '--headless','--convert-to','pdf','--outdir',str(out),str(folder/'full.docx')],
+      capture_output=True,text=True,timeout=90)
+    assert r.returncode==0,r.stderr
+    assert len(PdfReader(str(out/'full.pdf')).pages)==2,'DOCX not 2 pages in LibreOffice'
+\`;
+    const r=spawnSync('python',['-c',script,folder],{encoding:'utf8',timeout:160000});
+    assert.equal(r.status,0,(r.stderr||'')+(r.stdout||''));
+  }finally{fs.rmSync(folder,{recursive:true,force:true});}
+});
