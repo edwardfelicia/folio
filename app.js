@@ -405,7 +405,7 @@ function applyReviewed(p,changes,reviews){
     const current=p.roles.find(role=>role.id===roleId)?.bullets.find(b=>b.id===id);
     return !!(current?.approved&&previous.get(roleId+'/'+id)?.text===current.text);
   });
-  job.profile=clone(p);job.selected=selected;job.proceed=false;job.verified=true;
+  job.profile=clone(p);job.selected=selected;job.proceed=false;job.verified=true;job.demo=false;
   job.sourceRef=null;$('proceed').checked=false;
   setupGuided();refresh();
   inlineMessage('Master updated in this job. Gate 1 needs reconfirmation; unchanged evidence and picks were retained. No archive was created.');
