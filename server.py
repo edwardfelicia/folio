@@ -18,6 +18,9 @@ ROOT = Path(__file__).parent
 EXAMPLE = json.loads((ROOT / 'example.json').read_text(encoding='utf8'))
 HOST = '127.0.0.1:8746'
 PUBLIC = {'index.html':'text/html', 'app.js':'text/javascript',
+          'source-review.js':'text/javascript', 'ats-review.js':'text/javascript',
+          'folio-browser-renderer.js':'text/javascript', 'folio-drive.js':'text/javascript',
+          'folio-import.js':'text/javascript', 'folio-diagnostics.js':'text/javascript',
           'style.css':'text/css', 'example.json':'application/json'}
 
 
@@ -184,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',kind+'; charset=utf-8')
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'self'; img-src data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' https://www.googleapis.com https://accounts.google.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; img-src data: blob:; frame-src 'self' blob: https://accounts.google.com https://content.googleapis.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)
 
