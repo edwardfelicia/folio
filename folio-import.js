@@ -131,6 +131,10 @@
         newBullet=false;
         continue;
       }
+      if(active?.bullets.length&&/^[a-z]/.test(line)){
+        active.bullets.at(-1).text+=' '+line;
+        continue;
+      }
       const nextLine=body[i+1]||'';
       // Folio-generated PDFs use a standalone company name followed by
       // title | start - end. Do not append that company to the previous bullet.
