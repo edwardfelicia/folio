@@ -43,6 +43,7 @@ async function poll(url){
   await page.locator('#connectDrive').click();
   assert.ok((await page.locator('#driveStatus').innerText()).includes('client ID'));
   await page.locator('nav [data-page=job]').click();
+  await page.locator('#library').evaluate(el=>el.open=true);
   await page.locator('#masterImport').evaluate(el=>el.open=true);
   const master=String.raw`EDWARD ALEX RIVERA
 Operations Project Manager
