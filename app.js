@@ -188,32 +188,40 @@ function rows(){
 }
 function evidence(){
   $('matches').replaceChildren();
-  mapped().forEach((r,i)=>{
+  const entries=mapped();
+  $('postingSummary').textContent=entries.filter(r=>r.kind==='Requirement').length+
+    ' qualifications / '+entries.filter(r=>r.kind!=='Requirement').length+' informational lines';
+  entries.forEach((r,i)=>{
+    if(r.kind==='Instruction')return;
     const box=node('div','',$('matches'));box.className='entry';
+    box.dataset.reqId=r.id;box.dataset.agentKind=r.kind;box.id='requirement-'+r.id;
     node('b',r.id+' / '+r.text,box);
     if(r.mandatory)node('p','Mandatory wording: verify before Gate 1 or Gate 2.',box);
-    const category=node('select','',box);category.setAttribute('aria-label',r.id+' category');
+    const category=node('select','',box);category.dataset.agentField='requirement-type';category.setAttribute('aria-label',r.id+' category');
     ['Requirement','Preference','Instruction'].forEach(v=>category.add(new Option(v,v)));category.value=r.kind;
-    const decision=node('select','',box);decision.setAttribute('aria-label',r.id+' decision');
+    const decision=node('select','',box);decision.dataset.agentField='requirement-status';decision.setAttribute('aria-label',r.id+' decision');
     ['Unverified','Supported','Partial','Missing'].forEach(v=>decision.add(new Option(v,v)));decision.value=r.state;
     const label=node('label','',box);label.className='check';
-    const reviewed=node('input','',label);reviewed.type='checkbox';reviewed.checked=r.reviewed;
+    const reviewed=node('input','',label);reviewed.type='checkbox';reviewed.dataset.agentField='requirement-verified';reviewed.checked=r.reviewed;
     label.append(document.createTextNode('I verified the actual source evidence for this decision.'));
     node('p','Candidate only: '+(r.candidateId||'no candidate')+'; common terms: '+(r.candidateTerms.join(', ')||'none'),box);
-    const evidence=node('input','',box);evidence.value=r.evidenceId||'';evidence.setAttribute('aria-label',r.id+' stable evidence ID');evidence.placeholder='Verified source/bullet ID';
+    const evidence=node('input','',box);evidence.dataset.agentField='requirement-evidence';evidence.value=r.evidenceId||'';evidence.setAttribute('aria-label',r.id+' stable evidence ID');evidence.placeholder='Verified source/bullet ID';
     const note=node('input','',box);note.value=r.reviewerNote;note.setAttribute('aria-label',r.id+' review note');note.placeholder='Reviewer rationale or gap';
     const store=()=>{
       const state=decision.value,kind=category.value;
-      job.ratings[i]={id:r.id,kind,state,evidenceId:evidence.value,reviewed:reviewed.checked&&state!=='Unverified',reviewerNote:note.value};
+      const next={id:r.id,text:r.text,kind,state,evidenceId:evidence.value,
+        reviewed:reviewed.checked&&state!=='Unverified',reviewerNote:note.value};
+      const at=job.ratings.findIndex(x=>x?.id===r.id);
+      if(at>=0)job.ratings[at]=next;else job.ratings.push(next);
       lastDriveRevision='';$('driveFiles').replaceChildren();
-      $('visual').checked=false;verifiedManifest=null;recoverCopy();status('Unsaved');showATSSummary();report();
+      $('visual').checked=false;verifiedManifest=null;recoverCopy();status('Unsaved');showATSSummary();report();updateAgentStatus();
     };
     category.onchange=store;decision.onchange=()=>{reviewed.checked=false;store()};
     evidence.onchange=()=>{reviewed.checked=false;store()};
     reviewed.onchange=store;note.onchange=store;
   });
   showATSSummary();
-  bullets();
+  bullets();updateAgentStatus();
 }
 function showATSSummary(){
   const m=mapped(),c=FolioATS.coverage(m),checks=FolioATS.atsSourceChecks(job.profile);
@@ -236,9 +244,9 @@ function bullets(){
       const b=all.find(b=>b.id===id);
       if(!b)return;
       const i=chosen.indexOf(id);
-      const row=node('div','',$('roles'));row.className='bullet';
+      const row=node('div','',$('roles'));row.className='bullet';row.dataset.bulletId=id;row.dataset.roleId=r.id;
       const label=node('label','',row);label.className='check';
-      const cb=node('input','',label);cb.type='checkbox';cb.checked=i>=0;
+      const cb=node('input','',label);cb.type='checkbox';cb.checked=i>=0;cb.dataset.agentField='bullet-pick';
       const copy=node('span',id+' / '+b.text,label);copy.className='bullet-copy';
       cb.onchange=()=>{if(cb.checked)chosen.push(id);else chosen.splice(i,1);bullets();refresh()};
       if(i<0)return;
@@ -285,13 +293,24 @@ fields.forEach(k=>$(k).oninput=()=>{
   if(['employer','title','url','board'].includes(k)){
     job.tracker=null;job.jobId='';job.questions='';job.requirements='';job.ratings=[];$('history').textContent='Manual job. Tracker sync detached.';
   }
-  if(k==='posting'){job.ratings=[];job.requirements='';job.questions='';}
+  if(k==='posting'){job.requirements='';job.questions='';}
   refresh();
 });
 $('visual').onchange=()=>{report();if($('visual').checked)maybeAutoSave();};
 $('zoom').onclick=()=>{$('zoom').textContent=$('pages').classList.toggle('large')?'Fit width':'Enlarge'};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));
 $('analyze').onclick=()=>show('facts');
+$('bulkInstruction').onclick=()=>{
+  job.ratings=FolioATS.bulkInstruction(job.requirements||job.posting,job.ratings);
+  evidence();status('Unsaved');recoverCopy();inlineMessage('Informational lines marked Instruction. Qualifications still require review.');
+};
+for(const [field,input] of [['headline','overrideHeadline'],['summary','overrideSummary'],['skills','overrideSkills']]){
+  $(input).oninput=()=>{
+    job.overrides={...(job.overrides||{}),[field]:$(input).value};
+    refresh();recoverCopy(); // No Gate 1 reset, no archive, no decision reset.
+  };
+}
+
 $('sort').onclick=()=>{
   for(const r of job.profile.roles){
     const score=id=>overlap(r.bullets.find(b=>b.id===id).text,job.posting).length;
