@@ -106,6 +106,9 @@
         company=line.split('|')[0].trim();
       }else if(!role)warnings.push('Unmapped experience line: '+line.slice(0,65));
     }
+    // Concurrent contracts may be listed in source presentation order, not strict chronological order.
+    // Sort roles by their verified start dates for Folio's descending chronology check.
+    roles.sort((a,b)=>Date.parse('1 '+b.start)-Date.parse('1 '+a.start));
     const num=roles.reduce((n,r)=>n+r.bullets.length,0);
     if(!roles.length||!num)throw Error('Master PDF extraction did not map roles and bullets ('+
       roles.length+' roles, '+num+' bullets). Use the prepared master JSON instead of rebuilding by hand.');
