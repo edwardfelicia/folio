@@ -46,7 +46,7 @@ async function poll(url){
     assert.ok(binary.subarray(0,5).toString().startsWith(magic));
   }
   await page.locator('nav [data-page=job]').click();
-  await page.locator('#driveSettings summary').click();
+  await page.locator('#driveSettings > summary').click();
   await page.locator('#connectDrive').click();
   assert.ok((await page.locator('#driveStatus').innerText()).includes('client ID'));
   await page.locator('nav [data-page=job]').click();
@@ -95,6 +95,16 @@ Mechanical Engineering, Example University.
   assert.equal(await page.locator('#reviewMaster textarea').first().inputValue(),fixture.version);
   assert.ok(await page.locator('#reviewMaster input[data-bullet]').count()>0);
   assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth))<=377);
+  await page.locator('#reviewMaster button').click();
+  assert.ok((await page.locator('#flowStatus').innerText()).includes('Verify the profile'));
+  await page.locator('#newJob').click();
+  await page.locator('#recoverOn').check();
+  await page.locator('#title').fill('Fictional recovery');
+  await page.reload();
+  await page.locator('#name').getByText('Operations Manager').waitFor();
+  await page.locator('#recover').click();
+  assert.equal(await page.locator('#title').inputValue(),'Fictional recovery');
+  assert.equal(await page.locator('#proceed').isChecked(),false);
   assert.deepEqual(errors,[]);
   console.log('STATIC PASS: browser PDF and DOCX exports, version, Drive settings, TXT import, reviewer gate and mobile.');
  }finally{await browser?.close();server.kill();fs.rmSync(root,{recursive:true,force:true});}
