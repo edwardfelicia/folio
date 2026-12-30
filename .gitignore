@@ -1,0 +1,11 @@
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/server.py
+!/test_app.py
+!/index.html
+!/style.css
+!/app.js
+!/example.json
+!/Start.cmd

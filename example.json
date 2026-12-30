@@ -1,0 +1,133 @@
+{
+  "version": "Demo 1",
+  "name": "Alex Rivera",
+  "contact": "alex@example.org | example.org/alex",
+  "headline": "Operations Project Manager",
+  "summary": "Project manager with experience in inventory planning, supplier coordination and digital delivery. Builds practical reporting systems that help teams spot delays and decide what to do next.",
+  "skills": "Inventory planning, procurement, project coordination, Excel, Jira, ClickUp, Google Sheets, Scrum, stakeholder communication",
+  "certifications": "Example Institute | Project Delivery Certificate, Mar 2022",
+  "education": "Example University | BS Industrial Engineering, May 2017",
+  "roles": [
+    {
+      "id": "r1",
+      "company": "Harbor Paper",
+      "title": "Operations Project Manager",
+      "start": "Jan 2024",
+      "end": "Present",
+      "bullets": [
+        {
+          "id": "r1b1",
+          "text": "Built an inventory planning workbook that flags low stock before the purchasing team places its weekly orders.",
+          "approved": true
+        },
+        {
+          "id": "r1b2",
+          "text": "Coordinated supplier updates with buyers and shared revised delivery estimates with store managers.",
+          "approved": true
+        },
+        {
+          "id": "r1b3",
+          "text": "Replaced manual order follow-ups with a ClickUp queue organized by delivery risk and next action.",
+          "approved": true
+        },
+        {
+          "id": "r1b4",
+          "text": "Compared weekly demand with open orders in Excel and documented the assumptions behind each forecast.",
+          "approved": true
+        },
+        {
+          "id": "r1b5",
+          "text": "Led a weekly review of delayed shipments and worked with logistics partners to resolve exceptions.",
+          "approved": true
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "company": "Aster Workshop",
+      "title": "Project Lead",
+      "start": "Mar 2021",
+      "end": "Dec 2023",
+      "bullets": [
+        {
+          "id": "r2b1",
+          "text": "Managed product launches across design, procurement and fulfillment, from approved brief through first shipment.",
+          "approved": true
+        },
+        {
+          "id": "r2b2",
+          "text": "Introduced a shared production calendar that made conflicting deadlines visible to the whole team.",
+          "approved": true
+        },
+        {
+          "id": "r2b3",
+          "text": "Wrote handoff guides for recurring product changes and trained coordinators to check supplier updates.",
+          "approved": true
+        },
+        {
+          "id": "r2b4",
+          "text": "Organized acceptance testing for a new ordering portal and tracked launch issues in Jira.",
+          "approved": true
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "company": "Orchard Studio",
+      "title": "Delivery Coordinator",
+      "start": "Jul 2019",
+      "end": "Feb 2021",
+      "bullets": [
+        {
+          "id": "r3b1",
+          "text": "Maintained a project schedule for a portfolio of online stores and reviewed dependencies with developers.",
+          "approved": true
+        },
+        {
+          "id": "r3b2",
+          "text": "Facilitated Scrum planning sessions and recorded decisions so designers could resolve open questions.",
+          "approved": true
+        },
+        {
+          "id": "r3b3",
+          "text": "Built a Google Sheets dashboard to summarize milestones and communicate risks to account managers.",
+          "approved": true
+        },
+        {
+          "id": "r3b4",
+          "text": "Prepared weekly release notes and coordinated client sign-off before deployment.",
+          "approved": true
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "company": "Elm Works",
+      "title": "Project Assistant",
+      "start": "Jun 2017",
+      "end": "Jun 2019",
+      "bullets": [
+        {
+          "id": "r4b1",
+          "text": "Collected vendor quotations and prepared cost comparisons for equipment replacement projects.",
+          "approved": true
+        },
+        {
+          "id": "r4b2",
+          "text": "Documented production delays and assigned follow-up actions to the appropriate department.",
+          "approved": true
+        },
+        {
+          "id": "r4b3",
+          "text": "Tracked purchase orders against delivery dates and escalated overdue items during planning meetings.",
+          "approved": true
+        },
+        {
+          "id": "r4b4",
+          "text": "Standardized closeout records so project owners could retrieve drawings and approvals.",
+          "approved": true
+        }
+      ]
+    }
+  ]
+}
