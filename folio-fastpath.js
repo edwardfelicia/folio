@@ -10,7 +10,7 @@
     for(const role of profile.roles||[])for(const bullet of role.bullets||[]){
       if(bullet.approved!==true)continue;
       const hit=ats.words(bullet.text).filter(word=>desired.includes(word)).length;
-      scores.set(bullet.id,hit*4+(previous[role.id]||[]).includes(bullet.id)?1:0);
+      scores.set(bullet.id,hit*4+((previous[role.id]||[]).includes(bullet.id)?1:0));
     }
     const ids={};
     for(const role of profile.roles||[]){
