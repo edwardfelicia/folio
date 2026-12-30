@@ -6,6 +6,8 @@ const saved = () => JSON.parse(localStorage.getItem(key)||'[]');
 const byId = () => crypto.randomUUID();
 const today = () => new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Manila'});
 let job, example, output, timer, revision=0, compared='', dragging, dirty=false;
+let stagedProfile=null, sourceChanges=[], reviewedSource=new Set(), guidedReviews=new Set(), guidedStageFresh=false;
+let previewObjectUrl=null, lastDriveRevision='', driveBusy=false;
 const clone = structuredClone;
 const ids = p => Object.fromEntries(p.roles.map(r=>[r.id,r.bullets.filter(b=>b.approved===true).map(b=>b.id)]));
 function node(tag,text,parent) {
@@ -35,6 +37,10 @@ function openJob(j){
   $('profile').value='';
   $('changes').textContent=compared='';
   $('verify').checked=false;
+  $('sourceDiff').replaceChildren();
+  stagedProfile=null; sourceChanges=[]; reviewedSource=new Set(); guidedReviews=new Set(); guidedStageFresh=false;
+  $('guidedDiff').replaceChildren(); $('guidedVerify').checked=false;
+  setupGuided();
   $('library').open=!job.profile;
   list();
   show('job');
@@ -64,6 +70,8 @@ function refresh(){
   $('source').textContent=[job.employer||'Unnamed employer',job.profile?.version||'No source selected'].join(' / ');
   $('visual').checked=false;
   $('download').disabled=true;
+  $('downloadDocx').disabled=true;
+  if(previewObjectUrl){URL.revokeObjectURL(previewObjectUrl);previewObjectUrl=null;}
   $('pages').replaceChildren();
   output=null;
   const token=++revision;
@@ -74,26 +82,47 @@ function refresh(){
   if(!ready())return;
   timer=setTimeout(async()=>{
     try{
-      const res=await fetch('/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(job)});
-      const data=await res.json();
+      let data;
+      const local=['127.0.0.1','localhost'].includes(location.hostname);
+      if(local){
+        const res=await fetch('/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(job)});
+        if(res.ok)data=await res.json();
+        else if([404,405,501].includes(res.status))data=await FolioBrowser.render(job);
+        else throw Error((await res.json().catch(()=>({}))).error||'Local renderer rejected the reviewed source.');
+      }else data=await FolioBrowser.render(job);
       if(token!==revision)return;
-      if(!res.ok)throw Error(data.error);
       output=data;
       $('issue').textContent='';
-      $('count').textContent='2 pages / Text verified';
-      data.images.forEach((s,i)=>{
-        const img=node('img','',$('pages'));
-        img.alt='Résumé page '+(i+1);
-        img.src='data:image/png;base64,'+s;
-      });
+      $('count').textContent=data.ats_checks?.browser_generated?
+        '2 pages / Browser PDF + DOCX; visually review both files':
+        '2 pages / Local PDF + DOCX text checked';
+      if(Array.isArray(data.images)&&data.images.length){
+        data.images.forEach((s,i)=>{
+          const img=node('img','',$('pages'));
+          img.alt='Résumé page '+(i+1);
+          img.src='data:image/png;base64,'+s;
+        });
+      }else {
+        const bytes=FolioDrive.fromBase64(data.pdf);
+        previewObjectUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+        const frame=node('iframe','',$('pages'));
+        frame.title='Private PDF preview: inspect both pages before approval';
+        frame.src=previewObjectUrl;
+        frame.className='pdf-preview';
+        node('p','Browser-generated PDF preview. Check both pages, especially wrapping and page breaks.', $('pages'));
+      }
+      FolioDiagnostics.record('RENDER_OK','ok');
       report();
-    }catch(e){if(token===revision)$('issue').textContent=e.message}
+    }catch(e){if(token===revision){$('issue').textContent=e.message;
+      FolioDiagnostics.record('RENDER_FAILED');}}
   },220);
 }
 function words(s){
   return [...new Set(s.toLowerCase().match(/[\p{L}\d+#]+/gu)||[])].filter(w=>w.length>2&&!/^(and|the|you|our|with|for|have|are|from|required|preferred|must|will|that|this|can|your|work|experience|strong|skills)$/.test(w));
 }
 const overlap=(a,b)=>words(a).filter(w=>words(b).includes(w));
+const mapped=()=>FolioATS.mapRequirements(job.posting,job.profile,job.ratings);
+
 function rows(){
   const p=job.profile;
   const pool=['headline','summary','skills','education','certifications'].map(id=>({id,text:p[id]}));
@@ -107,18 +136,38 @@ function rows(){
 }
 function evidence(){
   $('matches').replaceChildren();
-  rows().forEach(({s,best,kind,state},i)=>{
+  mapped().forEach((r,i)=>{
     const box=node('div','',$('matches'));box.className='entry';
-    node('b',s,box);node('br','',box);
-    for(const [k,options,value] of [['kind',['Requirement','Preference','Instruction'],kind],['state',['Supported','Partial','Unverified','Missing'],state]]){
-      const sel=node('select','',box);sel.setAttribute('aria-label',s+' '+k);
-      options.forEach(o=>sel.add(new Option(o,o)));sel.value=value;
-      sel.onchange=()=>{job.ratings[i]={...job.ratings[i],[k]:sel.value};status('Unsaved');report()};
-    }
-    node('p',best.hits.length?best.id+' ('+best.hits.join(', ')+') '+best.text:'No shared keywords. Check manually.',box);
+    node('b',r.id+' / '+r.text,box);
+    if(r.mandatory)node('p','Mandatory wording: verify before Gate 1 or Gate 2.',box);
+    const category=node('select','',box);category.setAttribute('aria-label',r.id+' category');
+    ['Requirement','Preference','Instruction'].forEach(v=>category.add(new Option(v,v)));category.value=r.kind;
+    const decision=node('select','',box);decision.setAttribute('aria-label',r.id+' decision');
+    ['Unverified','Supported','Partial','Missing'].forEach(v=>decision.add(new Option(v,v)));decision.value=r.state;
+    const label=node('label','',box);label.className='check';
+    const reviewed=node('input','',label);reviewed.type='checkbox';reviewed.checked=r.reviewed;
+    label.append(document.createTextNode('I verified the actual source evidence for this decision.'));
+    node('p','Candidate only: '+(r.candidateId||'no candidate')+'; common terms: '+(r.candidateTerms.join(', ')||'none'),box);
+    const evidence=node('input','',box);evidence.value=r.evidenceId||'';evidence.setAttribute('aria-label',r.id+' stable evidence ID');evidence.placeholder='Verified source/bullet ID';
+    const note=node('input','',box);note.value=r.reviewerNote;note.setAttribute('aria-label',r.id+' review note');note.placeholder='Reviewer rationale or gap';
+    const store=()=>{
+      const state=decision.value,kind=category.value;
+      job.ratings[i]={id:r.id,kind,state,evidenceId:evidence.value,reviewed:reviewed.checked&&state!=='Unverified',reviewerNote:note.value};
+      $('visual').checked=false;status('Unsaved');showATSSummary();report();
+    };
+    category.onchange=store;decision.onchange=()=>{reviewed.checked=false;store()};
+    evidence.onchange=()=>{reviewed.checked=false;store()};
+    reviewed.onchange=store;note.onchange=store;
   });
+  showATSSummary();
   bullets();
 }
+function showATSSummary(){
+  const m=mapped(),c=FolioATS.coverage(m),checks=FolioATS.atsSourceChecks(job.profile);
+  const percentage=c.percent===null?'unknown':c.percent+'%';
+  $('atsSummary').textContent='Reviewed core requirement coverage: '+percentage+' ('+c.earned+'/'+c.total+')\\nUnverified core requirements: '+c.unknown+'\\nMandatory gaps/unknowns: '+(c.mandatoryGaps.join(', ')||'none')+'\\nSource ATS checks: '+(checks.length?checks.map(x=>x.code+': '+x.detail).join('; '):'passed');
+}
+
 function bullets(){
   $('roles').replaceChildren();
   for(const r of job.profile.roles){
@@ -155,18 +204,20 @@ function bullets(){
 }
 function report(){
   $('download').disabled=!output||!$('visual').checked;
+  $('downloadDocx').disabled=!output?.docx||!$('visual').checked;
   if(!output)return;
-  const lines=rows().map(r=>{
-    const hits=words(r.s).filter(w=>words(output.text).includes(w));
-    const missing=r.best.hits.filter(w=>!hits.includes(w));
-    return r.kind+' / '+r.state+' / '+r.s+'\nPDF terms: '+(hits.join(', ')||'none')+
-      (missing.length?'\nSource terms absent: '+missing.join(', '):'')+
-      (r.best.hits.length?'\nCandidate: '+r.best.id:'');
+  const lines=mapped().map(r=>{
+    const hits=FolioATS.words(r.text).filter(w=>FolioATS.words(output.text).includes(w));
+    return r.kind+' / '+r.state+(r.reviewed?' / reviewed':' / unverified')+' / '+r.text+'\nPDF word overlap: '+(hits.join(', ')||'none')+'\nEvidence: '+(r.evidenceId||'none')+(r.reviewerNote?'\nReview note: '+r.reviewerNote:'');
   });
+  $('atsWarnings').textContent=FolioATS.atsSourceChecks(job.profile).map(x=>x.severity.toUpperCase()+': '+x.detail).join('\n');
   $('report').textContent=[job.title+' / '+(job.employer||'Unnamed'),output.filename,
     'Source: '+job.profile.version,'Selected: '+Object.values(job.selected).flat().join(', '),
-    'Two pages, text order and selected content verified. Visual check '+($('visual').checked?'confirmed':'pending')+'.',
-    'Drive link pending. Gate 2 pending. No application sent.',...lines].join('\n\n');
+    (output.ats_checks?.browser_generated?
+      'Browser two-page export; independent ATS parser and Word verification still required.':
+      'Two pages; local PDF/DOCX text checks passed.')+
+    ' Visual check '+($('visual').checked?'confirmed':'pending')+'.',
+    'Drive link '+(lastDriveRevision?'saved in EJ Resume':'pending')+'. Gate 2 pending. No application sent.',...lines].join('\n\n');
 }
 function download(name,content,type='text/plain'){
   const a=document.createElement('a');
@@ -181,7 +232,7 @@ fields.forEach(k=>$(k).oninput=()=>{
   refresh();
 });
 $('proceed').onchange=()=>{job.proceed=$('proceed').checked;refresh()};
-$('visual').onchange=report;
+$('visual').onchange=()=>{report();if($('visual').checked)maybeAutoSave();};
 $('zoom').onclick=()=>{$('zoom').textContent=$('pages').classList.toggle('large')?'Fit width':'Enlarge'};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));
 $('analyze').onclick=()=>show('facts');
@@ -195,9 +246,17 @@ $('sort').onclick=()=>{
 $('download').onclick=()=>{
   if(output&&$('visual').checked)download(output.filename,Uint8Array.from(atob(output.pdf),c=>c.charCodeAt(0)),'application/pdf');
 };
+$('downloadDocx').onclick=()=>{
+  if(output?.docx&&$('visual').checked)download(output.docx_filename,Uint8Array.from(atob(output.docx),c=>c.charCodeAt(0)),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+};
 $('copy').onclick=async()=>{if(output){await navigator.clipboard.writeText($('report').textContent);status('Report copied')}};
 $('notes').onclick=()=>{if(output)download(job.id+'.txt',$('report').textContent)};
 $('spec').onclick=()=>jsonFile(job.id+'.json',{...job,proceed:false,verified:false});
+$('handoff').onclick=()=>{
+  if(!output||!ready())return alert('Complete Gate 1, review the source and produce the preview before exporting.');
+  const result=FolioATS.handoff(job,{pdf:output.filename,docx:output.docx_filename||null},FolioATS.atsSourceChecks(job.profile),job.ratings);
+  jsonFile('Folio_handoff_'+FolioATS.digest(job.title+'|'+job.employer+'|'+job.posting)+'.json',result);
+};
 $('template').onclick=()=>jsonFile('example.json',example);
 $('save').onclick=()=>{
   try{localStorage.setItem(key,JSON.stringify([job,...saved().filter(j=>j.id!==job.id)]));list();status('Saved locally')}
@@ -216,29 +275,111 @@ $('sample').onclick=()=>{if(leave())demo()};
 $('editSource').onclick=()=>{$('profile').value=JSON.stringify(job.profile||example,null,2);$('profile').oninput()};
 $('profile').oninput=()=>{compared='';$('verify').checked=false;$('changes').textContent=''};
 $('importSource').onchange=async e=>{if(e.target.files[0]){$('profile').value=await e.target.files[0].text();$('profile').oninput()}};
-function validate(p){
-  if(!p.version||!p.roles?.length||!p.roles.every(r=>Array.isArray(r.bullets)&&r.bullets.every(b=>typeof b.text==='string'&&typeof b.id==='string')))throw Error('Use the sample profile format.');
-  return p;
+function validate(p){return FolioSource.validate(p);}
+function reviewPanel(target, before, after, reviews){
+  const changes=FolioSource.changes(before,after);
+  $(target).replaceChildren();
+  const intro=node('p',changes.length?changes.length+' source changes to review. Check each revised bullet below.':'No source differences.',$(target));
+  intro.className='entry';
+  for(const entry of changes){
+    const box=node('div','',$(target));box.className='entry';
+    node('b',entry.label,box);
+    node('p','Previous: '+entry.oldValue,box);
+    node('p','Proposed: '+entry.newValue,box);
+    if(entry.kind==='bullet'&&entry.newValue!=='(removed)'){
+      const label=node('label','',box); label.className='check';
+      const check=node('input','',label); check.type='checkbox'; check.checked=reviews.has(entry.id);
+      label.append(document.createTextNode('I reviewed this exact revised wording.'));
+      check.onchange=()=>{if(check.checked)reviews.add(entry.id);else reviews.delete(entry.id)};
+    }
+  }
+  return changes;
+}
+function applyReviewed(p, changes, reviews){
+  validate(p);
+  if(p.version===job.profile?.version && changes.length)
+    throw Error('Give a revised source a new version before applying.');
+  if(!changes.length)throw Error('No source revision to apply.');
+  FolioSource.requireReviewed(changes,reviews);
+  if(JSON.stringify(p)===JSON.stringify(example)||p.contact?.includes('example.org'))
+    throw Error('Replace the fictional source before personal use.');
+  if(!confirm('Archive this job version and use the reviewed source in a new draft? The new draft requires a fresh Proceed.'))return;
+  const fork=FolioSource.forkDraft(job,saved(),p,byId);
+  localStorage.setItem(key,JSON.stringify(fork.saved));
+  openJob(fork.next);
+  status('New unsaved draft / Gate 1 required');
 }
 $('diff').onclick=()=>{
   try{
     const p=validate(JSON.parse($('profile').value));
-    const before=job.profile||{};
-    const changes=[...new Set([...Object.keys(before),...Object.keys(p)])].filter(k=>JSON.stringify(before[k])!==JSON.stringify(p[k]));
-    $('changes').textContent=changes.map(k=>k+'\nOld: '+JSON.stringify(before[k])+'\nNew: '+JSON.stringify(p[k])).join('\n')||'Same source. Review all fields above.';
-    if(changes.length&&p.version===before.version)throw Error('Give the revised profile a new version.');
+    if(p.version===job.profile?.version && JSON.stringify(p)!==JSON.stringify(job.profile))
+      throw Error('Give the revised profile a new version.');
+    reviewedSource=new Set();
+    sourceChanges=reviewPanel('sourceDiff',job.profile,p,reviewedSource);
     compared=$('profile').value;
-  }catch(e){alert(e.message)}
+    $('changes').textContent=sourceChanges.length?'Compare each change above, then confirm review.':'No differences.';
+  }catch(e){compared='';sourceChanges=[];$('sourceDiff').replaceChildren();alert(e.message)}
 };
 $('applyProfile').onclick=()=>{
-  if(!compared||compared!==$('profile').value||!$('verify').checked)return alert('Compare versions, then confirm the source review.');
-  const p=JSON.parse(compared);
-  if(JSON.stringify(p)===JSON.stringify(example)||p.contact?.includes('example.org'))return alert('Replace the fictional source before personal use.');
-  const same=JSON.stringify(job.profile)===JSON.stringify(p);
-  if(!same&&!confirm('Use this version in a new draft and reset bullet choices? Save any unsaved changes first.'))return;
-  job.profile=p;job.verified=true;job.demo=false;
-  if(!same){job.id=byId();job.selected=ids(p);job.ratings=[];list()}
-  $('library').open=false;refresh();
+  if(!compared||compared!==$('profile').value||!$('verify').checked)
+    return alert('Compare versions, review changed bullets, then confirm the source review.');
+  try{applyReviewed(JSON.parse(compared),sourceChanges,reviewedSource)}
+  catch(e){alert(e.message)}
+};
+function setupGuided(){
+  if(!job?.profile)return;
+  stagedProfile=clone(job.profile);
+  $('sourceVersion').value=stagedProfile.version;
+  $('sourceRole').replaceChildren();
+  stagedProfile.roles.forEach(r=>$('sourceRole').add(new Option(r.company+' / '+r.id,r.id)));
+  loadGuidedRole();
+}
+function loadGuidedRole(){
+  if(!stagedProfile)return;
+  const role=stagedProfile.roles.find(r=>r.id===$('sourceRole').value);
+  $('sourceBullet').replaceChildren();
+  (role?.bullets||[]).forEach(b=>$('sourceBullet').add(new Option(b.id+' / '+b.text.slice(0,48),b.id)));
+  loadGuidedBullet();
+}
+function loadGuidedBullet(){
+  if(!stagedProfile)return;
+  const role=stagedProfile.roles.find(r=>r.id===$('sourceRole').value);
+  const bullet=role?.bullets.find(b=>b.id===$('sourceBullet').value);
+  $('sourceWording').value=bullet?.text||'';
+  $('sourceApproved').checked=bullet?.approved===true;
+}
+$('sourceRole').onchange=loadGuidedRole;
+$('sourceBullet').onchange=loadGuidedBullet;
+$('sourceWording').oninput=()=>{guidedStageFresh=false;$('guidedVerify').checked=false};
+$('sourceVersion').oninput=()=>{guidedStageFresh=false;$('guidedVerify').checked=false};
+$('sourceApproved').onchange=()=>{guidedStageFresh=false;$('guidedVerify').checked=false};
+$('stageSource').onclick=()=>{
+  try{
+    if(!stagedProfile)throw Error('Load a source profile first.');
+    const role=stagedProfile.roles.find(r=>r.id===$('sourceRole').value);
+    const bullet=role?.bullets.find(b=>b.id===$('sourceBullet').value);
+    if(!bullet)throw Error('Choose an existing bullet ID.');
+    const value=$('sourceWording').value.trim();
+    if(!value)throw Error('Write a nonempty source bullet.');
+    bullet.text=value;
+    bullet.approved=$('sourceApproved').checked;
+    stagedProfile.version=$('sourceVersion').value.trim();
+    validate(stagedProfile);
+    if(stagedProfile.version===job.profile?.version && JSON.stringify(stagedProfile)!==JSON.stringify(job.profile))
+      throw Error('Use a new source version for this revision.');
+    guidedReviews=new Set(); guidedStageFresh=true; $('guidedVerify').checked=false;
+    reviewPanel('guidedDiff',job.profile,stagedProfile,guidedReviews);
+    loadGuidedRole();
+    $('sourceBullet').value=bullet.id;loadGuidedBullet();
+  }catch(e){alert(e.message)}
+};
+$('applyGuided').onclick=()=>{
+  try{
+    if(!stagedProfile||!guidedStageFresh||!$('guidedVerify').checked)
+      throw Error('Stage the revision and confirm it against your verified master.');
+    const changes=FolioSource.changes(job.profile,stagedProfile);
+    applyReviewed(stagedProfile,changes,guidedReviews);
+  }catch(e){alert(e.message)}
 };
 $('importJob').onchange=async e=>{
   try{
@@ -249,4 +390,121 @@ $('importJob').onchange=async e=>{
     $('library').open=true;$('editSource').click();
   }catch(err){alert(err.message)}
 };
+
+FolioDiagnostics.install();
+$('version').textContent='v'+FolioDiagnostics.VERSION;
+$('autoDrive').checked=FolioDrive.enabled();
+$('googleClientId').value=FolioDrive.getClientId();
+$('autoDrive').onchange=()=>{FolioDrive.setEnabled($('autoDrive').checked);
+  $('driveStatus').textContent=$('autoDrive').checked?
+    'Auto-save enabled after review and an authorized folder connection.':
+    'Auto-save disabled. You can still click Save now.';};
+$('connectDrive').onclick=async()=>{
+  $('driveStatus').textContent='Requesting Google permission in your browser...';
+  try{
+    await FolioDrive.connect($('googleClientId').value.trim());
+    FolioDiagnostics.record('GOOGLE_CONNECTED','ok');
+    $('driveStatus').textContent='Google connected for this session. Drive scope: create/open app files only. Folder: EJ Resume.';
+    if($('visual').checked)maybeAutoSave();
+  }catch(e){FolioDiagnostics.record('GOOGLE_AUTH_FAILED');$('driveStatus').textContent=e.message;}
+};
+$('disconnectDrive').onclick=()=>{
+  FolioDrive.disconnect();lastDriveRevision='';
+  $('driveStatus').textContent='Disconnected. No authorization token is stored.';
+  $('driveFiles').replaceChildren();
+};
+$('chooseLocalDrive').onclick=async()=>{
+  try{
+    const folder=await FolioDrive.chooseDesktopFolder();
+    FolioDiagnostics.record('LOCAL_FOLDER_GRANTED','ok');
+    $('driveStatus').textContent='Local folder selected: '+folder+
+      '. Choose the EJ Resume folder synced by Google Drive for desktop.';
+    if($('visual').checked)maybeAutoSave();
+  }catch(e){$('driveStatus').textContent=e.message;
+    FolioDiagnostics.record('LOCAL_FOLDER_FAILED');}
+};
+function driveEligible(){
+  if(!output||!ready()||job.demo||!$('visual').checked)
+    throw Error('Use a real Gate 1-approved job, verified source and checked two-page preview first.');
+  const checks=FolioATS.atsSourceChecks(job.profile);
+  if(checks.some(x=>x.severity==='block'))
+    throw Error('Source ATS checks have blocking issues. Review date/contact fields first.');
+  const mapped=FolioATS.mapRequirements(job.posting,job.profile,job.ratings);
+  const coverage=FolioATS.coverage(mapped);
+  if(mapped.some(x=>x.mandatory&&(!x.reviewed||x.state!=='Supported')))
+    throw Error('A mandatory qualification is missing or not marked Supported and reviewed.');
+  if(coverage.percent===null||coverage.percent<50)
+    throw Error('Reviewed core qualification coverage must reach 50% before export handoff.');
+}
+async function saveApprovedPackage(){
+  if(driveBusy)return;
+  driveBusy=true;$('saveDrive').disabled=true;
+  $('driveStatus').textContent='Checking requirements and saving approved files...';
+  try{
+    driveEligible();
+    const checks=FolioATS.atsSourceChecks(job.profile);
+    const handoff=FolioATS.handoff(job,
+      {pdf:output.filename,docx:output.docx_filename},checks,job.ratings);
+    const saved=await FolioDrive.savePackage(job,output,handoff);
+    if(saved.key===lastDriveRevision){
+      $('driveStatus').textContent='Already saved this reviewed revision to '+(saved.folderUrl||'the synced folder')+'.';
+    }else{
+      lastDriveRevision=saved.key;
+      $('driveStatus').textContent='Saved '+saved.files.length+
+        ' files ('+saved.files.filter(f=>f.reused).length+
+        ' existing reused). Gate 2 is still pending.';
+    }
+    $('driveFiles').replaceChildren();
+    for(const file of saved.files){
+      const p=node('p','',$('driveFiles'));
+      if(file.webViewLink){
+        const a=node('a',file.name,p);a.href=file.webViewLink;
+        a.target='_blank';a.rel='noopener noreferrer';
+      }else node('span',file.name+' (local folder)',p);
+    }
+    FolioDiagnostics.record('DRIVE_SAVE_OK','ok');
+    report();
+  }catch(e){
+    $('driveStatus').textContent=e.message+
+      ' No application was submitted; local PDF/DOCX download remains available.';
+    FolioDiagnostics.record('DRIVE_SAVE_FAILED');
+  }finally{driveBusy=false;$('saveDrive').disabled=false;}
+}
+function maybeAutoSave(){
+  if($('autoDrive').checked && FolioDrive.enabled() &&
+    (FolioDrive.isConnected()||FolioDrive.usingDesktop()) &&
+    output && !job.demo && $('visual').checked)saveApprovedPackage();
+}
+$('saveDrive').onclick=saveApprovedPackage;
+$('diagnostics').onclick=()=>jsonFile('Folio_diagnostics_v'+FolioDiagnostics.VERSION+'.json',
+  FolioDiagnostics.report());
+let extractedMaster='';
+$('masterFile').onchange=async event=>{
+  const file=event.target.files?.[0];
+  if(!file)return;
+  $('importWarnings').textContent='Extracting locally. No source approval is implied.';
+  try{
+    extractedMaster=await FolioImport.textFromFile(file);
+    $('masterExtract').value=extractedMaster;
+    $('importWarnings').textContent='Text extracted from '+file.name+
+      '. Check original dates, line breaks, credentials, missing details and any extraction errors before building a draft.';
+    FolioDiagnostics.record('MASTER_EXTRACT_OK','ok');
+  }catch(e){$('importWarnings').textContent=e.message;
+    FolioDiagnostics.record('MASTER_EXTRACT_FAILED');}
+};
+$('buildMaster').onclick=()=>{
+  try{
+    const candidate=FolioImport.candidateFromText($('masterExtract').value,
+      job.profile?.version||'');
+    $('profile').value=JSON.stringify(candidate.profile,null,2);
+    $('profile').oninput();
+    $('library').open=true;
+    $('importWarnings').textContent=candidate.warnings.join('\n')+
+      '\nDetected roles: '+candidate.detectedRoles+
+      '. Fill missing fields and explicitly approve each verified bullet in JSON before comparing and applying.';
+    FolioDiagnostics.record('MASTER_DRAFT_BUILT','ok');
+  }catch(e){$('importWarnings').textContent=e.message;
+    FolioDiagnostics.record('MASTER_DRAFT_FAILED');}
+};
+
 fetch('/example.json').then(r=>r.json()).then(p=>{example=p;demo()});
