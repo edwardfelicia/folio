@@ -1,6 +1,7 @@
 'use strict';
 (function (host) {
   const copy = value => JSON.parse(JSON.stringify(value));
+  const Posting = typeof window!=='undefined'?window.FolioPosting:require('./folio-posting-v051.js');
   const stop = new Set('the and with this that your our are for from have will should must required preferred minimum qualification qualifications experience work years year role job position ability including plus using use able strong excellent good knowledge understanding candidate team teams all about into their per via who when where how what as an in or of to at on by a is be it'.split(' '));
   function words(text) {
     return [...new Set((String(text||'').toLowerCase().match(/[a-z0-9]+(?:[.+#-][a-z0-9]+)*/g)||[])
@@ -27,9 +28,7 @@
     if (/\b(preferred|desirable|nice to have|bonus|plus|advantage|ideally)\b/i.test(line))return 'Preference';
     return 'Requirement';
   }
-  function requirements(posting) {
-    return String(posting||'').split(/\n+|(?<=[.!?])\s+/).map(s=>s.replace(/^\s*[-*•]\s*/,'').trim()).filter(Boolean).map((text,i)=>({id:'req-'+(i+1),text,kind:classify(text),mandatory:/\b(must|required|minimum|mandatory|essential|at least)\b/i.test(text)}));
-  }
+  function requirements(posting) {return Posting.parse(posting);}
   function evidencePool(profile) {
     const pool=[];
     if(!profile || !Array.isArray(profile.roles))return pool;
@@ -43,7 +42,7 @@
   }
   function mapRequirements(posting, profile, decisions=[]) {
     const pool=evidencePool(profile);
-    const overrides = new Map(decisions.map((r,i)=>[r?.id||'req-'+(i+1),r]));
+    const overrides = new Map(decisions.filter(Boolean).map((r,i)=>[r?.id||'req-'+(i+1),r]));
     return requirements(posting).map((r,i)=>{
       const tokens=words(r.text);
       const candidates=pool.map(e=>{
@@ -141,7 +140,7 @@
       ats:{checks:checks||[],parserVerification:'pending external ATS validation'},
       privacy:'Local application planning record. Do not post publicly or submit automatically.'};
   }
-  const api={words,normalize,jobKey,digest,classify,requirements,evidencePool,mapRequirements,coverage,atsSourceChecks,exportChecks,duplicateDrafts,handoff};
+  const api={words,normalize,jobKey,digest,classify,requirements,bulkInstruction:Posting.bulkInstruction,evidencePool,mapRequirements,coverage,atsSourceChecks,exportChecks,duplicateDrafts,handoff};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(host)host.FolioATS=api;
 })(typeof window!=='undefined'?window:null);
