@@ -26,7 +26,7 @@ async function poll(url){
   await page.goto(entry);
   await page.locator('#name').getByText('Operations Manager').waitFor();
   await page.locator('#pages iframe.pdf-preview').waitFor({timeout:45000});
-  assert.equal(await page.locator('#version').innerText(),'v0.4.0');
+  assert.equal(await page.locator('#version').innerText(),'v0.5.0');
   assert.ok((await page.locator('#driveSettings').innerText()).includes('EJ Resume'));
   await page.locator('nav [data-page=review]').click();
   await page.locator('#visual').check();
@@ -45,6 +45,8 @@ async function poll(url){
     exports[end]=binary;
     assert.ok(binary.subarray(0,5).toString().startsWith(magic));
   }
+  await page.locator('nav [data-page=job]').click();
+  await page.locator('#driveSettings > summary').click();
   await page.locator('#connectDrive').click();
   assert.ok((await page.locator('#driveStatus').innerText()).includes('client ID'));
   await page.locator('nav [data-page=job]').click();
@@ -85,6 +87,26 @@ Mechanical Engineering, Example University.
   await page.setViewportSize({width:375,height:812});
   assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth))<=377,
     'Responsive screen has horizontal overflow');
+  const fixture=JSON.parse(fs.readFileSync('./example.json'));
+  await page.locator('#localMaster').setInputFiles({name:'master.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({profile:fixture,proceed:true,verified:true}))});
+  await page.locator('#reviewMaster button').waitFor();
+  assert.equal(await page.locator('#reviewMaster input:checked').count(),0);
+  assert.equal(await page.locator('#reviewMaster textarea').first().inputValue(),fixture.version);
+  assert.ok(await page.locator('#reviewMaster input[data-bullet]').count()>0);
+  assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth))<=377);
+  await page.locator('#reviewMaster button').click();
+  assert.ok((await page.locator('#flowStatus').innerText()).includes('Verify the profile'));
+  await page.locator('#newJob').click();
+  await page.getByText('Offline job and recovery',{exact:true}).click();
+  await page.locator('#recoverOn').check();
+  await page.locator('#title').fill('Fictional recovery');
+  await page.reload();
+  await page.locator('#name').getByText('Operations Manager').waitFor();
+  await page.getByText('Offline job and recovery',{exact:true}).click();
+  await page.locator('#recover').click();
+  assert.equal(await page.locator('#title').inputValue(),'Fictional recovery');
+  assert.equal(await page.locator('#proceed').isChecked(),false);
   assert.deepEqual(errors,[]);
   console.log('STATIC PASS: browser PDF and DOCX exports, version, Drive settings, TXT import, reviewer gate and mobile.');
  }finally{await browser?.close();server.kill();fs.rmSync(root,{recursive:true,force:true});}

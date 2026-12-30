@@ -100,7 +100,7 @@ test('Drive destination and package never include the full verified source-libra
 test('user-visible diagnostics contain no job text or contact fields',()=>{
   Diagnostics.record('PDF_DOWNLOAD_FAILED');
   const body=JSON.stringify(Diagnostics.report());
-  assert.ok(body.includes('0.4.0'));
+  assert.ok(body.includes('0.5.0'));
   assert.ok(!body.includes('Alex Rivera'));
   assert.ok(!body.includes('example.org'));
 });
@@ -113,3 +113,5 @@ test('localhost server permits official Picker subresources and narrow OAuth dom
   assert.ok(c.includes('https://www.googleapis.com'));
   assert.ok(!c.includes('https://*.google.com'));
 });
+
+require('./test_integration.cjs');

@@ -5,6 +5,7 @@ const key = 'folio.jobs.v1';
 const saved = () => JSON.parse(localStorage.getItem(key)||'[]');
 const byId = () => crypto.randomUUID();
 const today = () => new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Manila'});
+let verifiedManifest=null;
 let job, example, output, timer, revision=0, compared='', dragging, dirty=false;
 let stagedProfile=null, sourceChanges=[], reviewedSource=new Set(), guidedReviews=new Set(), guidedStageFresh=false;
 let previewObjectUrl=null, lastDriveRevision='', driveBusy=false;
@@ -40,6 +41,7 @@ function demo(){
     posting:'Inventory planning\nSupplier coordination\nExcel\nSAP administration\nScrum preferred\nApply with a résumé'});
 }
 function openJob(j){
+  $('history').textContent='';$('reviewMaster').replaceChildren();notifyFlow('');
   job=j;lastDriveRevision='';$('driveFiles').replaceChildren();
   fields.forEach(k=>$(k).value=j[k]||'');
   $('proceed').checked=!!j.proceed;
@@ -57,7 +59,7 @@ function openJob(j){
   status(j.demo?'Fictional example':saved().some(x=>x.id===j.id)?'Saved locally':'Unsaved');
 }
 function fresh(copy){
-  const p=job.demo?null:job.profile;
+  const p=job.demo||job.sourceRef?null:job.profile;
   const j=copy?clone(job):{title:'',employer:'',board:'',url:'',posting:'',profile:p,verified:!!p&&job.verified,selected:p?ids(p):{},date:today(),ratings:[]};
   openJob({...j,id:byId(),demo:false,proceed:false});
 }
@@ -73,6 +75,7 @@ function show(page){
 }
 function ready(){return job.demo || (job.proceed && job.verified && job.title?.trim() && job.posting?.trim())}
 function refresh(){
+  recoverCopy();verifiedManifest=null;
   lastDriveRevision='';$('driveFiles').replaceChildren();
   status('Unsaved');
   warnDuplicates();
@@ -132,7 +135,7 @@ function words(s){
   return [...new Set(s.toLowerCase().match(/[\p{L}\d+#]+/gu)||[])].filter(w=>w.length>2&&!/^(and|the|you|our|with|for|have|are|from|required|preferred|must|will|that|this|can|your|work|experience|strong|skills)$/.test(w));
 }
 const overlap=(a,b)=>words(a).filter(w=>words(b).includes(w));
-const mapped=()=>FolioATS.mapRequirements(job.posting,job.profile,job.ratings);
+const mapped=()=>FolioATS.mapRequirements(job.requirements||job.posting,job.profile,job.ratings);
 
 function rows(){
   const p=job.profile;
@@ -165,7 +168,7 @@ function evidence(){
       const state=decision.value,kind=category.value;
       job.ratings[i]={id:r.id,kind,state,evidenceId:evidence.value,reviewed:reviewed.checked&&state!=='Unverified',reviewerNote:note.value};
       lastDriveRevision='';$('driveFiles').replaceChildren();
-      $('visual').checked=false;status('Unsaved');showATSSummary();report();
+      $('visual').checked=false;verifiedManifest=null;recoverCopy();status('Unsaved');showATSSummary();report();
     };
     category.onchange=store;decision.onchange=()=>{reviewed.checked=false;store()};
     evidence.onchange=()=>{reviewed.checked=false;store()};
@@ -229,7 +232,7 @@ function report(){
       'Browser two-page export; independent ATS parser and Word verification still required.':
       'Two pages; local PDF/DOCX text checks passed.')+
     ' Visual check '+($('visual').checked?'confirmed':'pending')+'.',
-    'Drive link '+(lastDriveRevision?'saved in EJ Resume':'pending')+'. Gate 2 pending. No application sent.',...lines].join('\n\n');
+    'Drive link '+(verifiedManifest?.exports?.pdfLink?'verified in EJ Resume':'pending')+'. Gate 2 pending. No application sent.',...lines].join('\n\n');
 }
 function download(name,content,type='text/plain'){
   const a=document.createElement('a');
@@ -240,10 +243,12 @@ const jsonFile=(name,v)=>download(name,JSON.stringify(v,null,2),'application/jso
 fields.forEach(k=>$(k).oninput=()=>{
   job[k]=$(k).value;
   job.proceed=job.demo=$('proceed').checked=false;
-  if(k==='posting')job.ratings=[];
+  if(['employer','title','url','board'].includes(k)){
+    job.tracker=null;job.jobId='';job.questions='';job.requirements='';job.ratings=[];$('history').textContent='Manual job. Tracker sync detached.';
+  }
+  if(k==='posting'){job.ratings=[];job.requirements='';job.questions='';}
   refresh();
 });
-$('proceed').onchange=()=>{job.proceed=$('proceed').checked;refresh()};
 $('visual').onchange=()=>{report();if($('visual').checked)maybeAutoSave();};
 $('zoom').onclick=()=>{$('zoom').textContent=$('pages').classList.toggle('large')?'Fit width':'Enlarge'};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));
@@ -266,7 +271,7 @@ $('notes').onclick=()=>{if(output)download(job.id+'.txt',$('report').textContent
 $('spec').onclick=()=>jsonFile(job.id+'.json',{...job,proceed:false,verified:false});
 $('handoff').onclick=()=>{
   if(!output||!ready())return alert('Complete Gate 1, review the source and produce the preview before exporting.');
-  const result=FolioATS.handoff(job,{pdf:output.filename,docx:output.docx_filename||null},FolioATS.atsSourceChecks(job.profile),job.ratings);
+  const result=verifiedManifest||FolioATS.handoff(job,{pdf:output.filename,docx:output.docx_filename||null},FolioATS.atsSourceChecks(job.profile),job.ratings);
   jsonFile('Folio_handoff_'+FolioATS.digest(job.title+'|'+job.employer+'|'+job.posting)+'.json',result);
 };
 $('template').onclick=()=>jsonFile('example.json',example);
@@ -275,7 +280,7 @@ $('save').onclick=()=>{
   catch{alert('Storage unavailable. Download a job spec for backup.')}
 };
 const leave=()=> !dirty||confirm('Leave this draft without saving your changes?');
-$('drafts').onchange=()=>{const j=saved().find(j=>j.id===$('drafts').value);if(j&&leave())openJob(j);else list()};
+$('drafts').onchange=()=>{const j=saved().find(j=>j.id===$('drafts').value);if(j&&leave())openJob({...j,proceed:false});else list()};
 $('newJob').onclick=()=>{if(leave())fresh(false)};
 $('duplicate').onclick=()=>{if(leave())fresh(true)};
 $('remove').onclick=()=>{
@@ -318,6 +323,7 @@ function applyReviewed(p, changes, reviews){
   if(!confirm('Archive this job version and use the reviewed source in a new draft? The new draft requires a fresh Proceed.'))return;
   const fork=FolioSource.forkDraft(job,saved(),p,byId);
   localStorage.setItem(key,JSON.stringify(fork.saved));
+  delete fork.next.sourceRef;
   openJob(fork.next);
   status('New unsaved draft / Gate 1 required');
 }
@@ -398,8 +404,9 @@ $('importJob').onchange=async e=>{
     if(!e.target.files[0]||!leave())return;
     const j=JSON.parse(await e.target.files[0].text());validate(j.profile);
     if(!Array.isArray(j.ratings)||!j.selected||!fields.every(k=>typeof j[k]==='string'))throw Error('Invalid job spec.');
-    openJob({...j,id:byId(),demo:false,proceed:false,verified:false});
-    $('library').open=true;$('editSource').click();
+    newPosting(j,null);
+    await stageMaster(e.target.files[0]);
+
   }catch(err){alert(err.message)}
 };
 
@@ -418,7 +425,7 @@ $('connectDrive').onclick=async()=>{
   try{
     await FolioDrive.connect($('googleClientId').value.trim());
     FolioDiagnostics.record('GOOGLE_CONNECTED','ok');
-    $('driveStatus').textContent='Google connected for this session. Drive scope: create/open app files only. Folder: EJ Resume.';
+    $('driveStatus').textContent='Google connected. Choose EJ Resume to verify folder access.';
     if($('visual').checked)maybeAutoSave();
   }catch(e){FolioDiagnostics.record('GOOGLE_AUTH_FAILED');$('driveStatus').textContent=e.message;}
 };
@@ -437,7 +444,7 @@ $('authorizeFolder').onclick=async()=>{
 $('disconnectDrive').onclick=()=>{
   FolioDrive.disconnect();lastDriveRevision='';
   $('driveStatus').textContent='Disconnected. No authorization token is stored.';
-  $('driveFiles').replaceChildren();
+  $('driveFiles').replaceChildren();$('chooseJob').replaceChildren(new Option('Disconnected',''));health();
 };
 $('chooseLocalDrive').onclick=async()=>{
   try{
@@ -455,9 +462,9 @@ function driveEligible(){
   const checks=FolioATS.exportChecks(job,output);
   if(checks.some(x=>x.severity==='block'))
     throw Error('Source ATS checks have blocking issues. Review date/contact fields first.');
-  const mapped=FolioATS.mapRequirements(job.posting,job.profile,job.ratings);
+  const mapped=FolioATS.mapRequirements(job.requirements||job.posting,job.profile,job.ratings);
   const coverage=FolioATS.coverage(mapped);
-  if(mapped.some(x=>x.mandatory&&(!x.reviewed||x.state!=='Supported')))
+  if(mapped.some(x=>x.kind==='Requirement'&&x.mandatory&&(!x.reviewed||x.state!=='Supported')))
     throw Error('A mandatory qualification is missing or not marked Supported and reviewed.');
   if(coverage.percent===null||coverage.percent<50)
     throw Error('Reviewed core qualification coverage must reach 50% before export handoff.');
@@ -471,7 +478,14 @@ async function saveApprovedPackage(){
     const checks=FolioATS.exportChecks(job,output);
     const handoff=FolioATS.handoff(job,
       {pdf:output.filename,docx:output.docx_filename},checks,job.ratings);
-    const saved=await FolioDrive.savePackage(job,output,handoff);
+    const snapshot=JSON.stringify(job),draft=clone(job),files=output;
+    const current=()=>files===output&&$('visual').checked&&snapshot===JSON.stringify(job);
+    await checkSources(draft);
+    handoff.job.postingSha256=await FolioDrive.sha(draft.posting);
+    if(!current())throw Error('Review changed. Check both files again.');
+    const saved=await FolioDrive.savePackage(draft,files,handoff,current);
+    if(!current())throw Error('Review changed. Inspect earlier files before continuing.');
+    verifiedManifest=saved.manifest;
     if(saved.key===lastDriveRevision){
       $('driveStatus').textContent='Already saved this reviewed revision to '+(saved.folderUrl||'the synced folder')+'.';
     }else{
@@ -488,6 +502,14 @@ async function saveApprovedPackage(){
         a.target='_blank';a.rel='noopener noreferrer';
       }else node('span',file.name+' (local folder)',p);
     }
+    if(saved.folderUrl&&draft.tracker){
+      try{
+        await FolioTracker.record(draft.tracker,saved,current);
+        if(current())$('driveStatus').textContent+=' Verified tracker links for '+draft.jobId+'.';
+      }catch(err){
+        $('driveStatus').textContent='Files verified in Drive. Tracker sync incomplete. '+err.message+' Retry Save after checking the tracker.';
+      }
+    }else if(!saved.folderUrl)$('driveStatus').textContent='Local copies verified. Cloud sync and tracker links unconfirmed.';
     FolioDiagnostics.record('DRIVE_SAVE_OK','ok');
     report();
   }catch(e){
@@ -532,5 +554,3 @@ $('buildMaster').onclick=()=>{
   }catch(e){$('importWarnings').textContent=e.message;
     FolioDiagnostics.record('MASTER_DRAFT_FAILED');}
 };
-
-fetch('./example.json').then(r=>{if(!r.ok)throw Error('Example asset missing');return r.json()}).then(p=>{example=p;demo()});

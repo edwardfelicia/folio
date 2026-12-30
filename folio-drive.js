@@ -6,7 +6,7 @@
   const FOLDER_URL = 'https://drive.google.com/drive/folders/' + FOLDER_ID;
   const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
   let token = null, expiry = 0, desktopFolder = null, busy = false;
-  const seen = new Map();
+
   const check = (ok,msg)=>{if(!ok)throw Error(msg)};
   const encoder = new TextEncoder();
   const fromBase64 = value => {
@@ -75,7 +75,7 @@
               reject(Error('Choose the exact EJ Resume folder. Nothing was uploaded.'));
               return;
             }
-            resolve({id:selected,url:FOLDER_URL});
+            destination().then(resolve,reject);
           }).build();
         picker.setVisible(true);
       }catch(e){reject(e);}
@@ -106,7 +106,8 @@
     return new Promise((resolve,reject)=>{
       const client=google.accounts.oauth2.initTokenClient({
         client_id:clientId,
-        scope:DRIVE_FILE_SCOPE,
+        scope:DRIVE_FILE_SCOPE,include_granted_scopes:false,
+        error_callback:()=>reject(Error('Sign-in canceled or blocked.')),
         callback:r=>{
           if(r.error || !r.access_token) {reject(Error(r.error||'Google authorization was not granted.'));return;}
           token=r.access_token;expiry=Date.now()+Number(r.expires_in||3500)*1000;
@@ -119,28 +120,30 @@
   function disconnect(){
     if(token && typeof window!=='undefined' && window.google?.accounts?.oauth2)
       window.google.accounts.oauth2.revoke(token,()=>{});
-    token=null;expiry=0;desktopFolder=null;seen.clear();
+    token=null;expiry=0;desktopFolder=null;
   }
   async function chooseDesktopFolder(){
     check(typeof window!=='undefined' && typeof window.showDirectoryPicker==='function',
       'A Chromium desktop browser is required for local synced-folder saving.');
-    desktopFolder=await window.showDirectoryPicker({mode:'readwrite'});
+    const folder=await window.showDirectoryPicker({mode:'readwrite'});
+    check(folder.name==='EJ Resume','Select EJ Resume only.');desktopFolder=folder;
     return desktopFolder.name;
   }
   function errorDetail(status,json) {
-    const inner=json?.error?.message||'';
+
     if(status===401)return 'Google authorization expired. Connect Google again.';
-    if(status===403 || status===404)return 'Google denied this folder. The drive.file scope may need the EJ Resume folder selected via Google Picker, or a Google Cloud OAuth setup with an appropriate folder grant. No file was saved.';
-    return 'Google Drive upload failed (HTTP '+status+'). '+String(inner).slice(0,180);
+    if(status===403 || status===404)return 'Google denied this folder. The drive.file scope may need the EJ Resume folder selected via Google Picker, or a Google Cloud OAuth setup with an appropriate folder grant. Inspect Drive for partial files.';
+    return 'Google Drive upload failed (HTTP '+status+'). Check permissions and retry.';
   }
-  async function api(path,options={}) {
+  async function api(path,options={},binary=false,sheet=false) {
     check(isConnected(),'Connect your Google account before saving to Drive.');
     let response;
     try {
-      response=await fetch('https://www.googleapis.com'+path,{
+      response=await fetch((sheet?'https://sheets.googleapis.com':'https://www.googleapis.com')+path,{
         ...options,headers:{Authorization:'Bearer '+token,...(options.headers||{})}
       });
     }catch{throw Error('Google Drive connection failed. Keep the local copy.');}
+    if(response.ok&&binary)return response.arrayBuffer();
     const json=await response.json().catch(()=>({}));
     if(!response.ok)throw Error(errorDetail(response.status,json));
     return json;
@@ -154,32 +157,102 @@
     return (res.files||[]).find(file=>file.appProperties?.folioRevision===key &&
       Array.isArray(file.parents) && file.parents.includes(FOLDER_ID));
   }
-  async function upload(name,bytes,mime,key) {
-    const old=await lookup(name,key);
-    if(old)return {id:old.id,name:old.name,
-      webViewLink:old.webViewLink||'https://drive.google.com/file/d/'+encodeURIComponent(old.id)+'/view',
-      reused:true};
-    const metadata={name,mimeType:mime,parents:[FOLDER_ID],
-      appProperties:{folioVersion:'v0.4',folioRevision:key}};
-    const boundary='folio_'+Math.random().toString(36).slice(2);
-    const payload=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
-      JSON.stringify(metadata),'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',
-      bytes,'\r\n--'+boundary+'--\r\n'],{type:'multipart/related; boundary='+boundary});
-    const info=await api('/upload/drive/v3/files?uploadType=multipart&fields=id,name,parents,webViewLink,mimeType',{
-      method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body:payload
+  const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+    typeof bytes==='string'?encoder.encode(bytes):bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+  const trackerHash='2152819be7888ffe8882e477a71001a55c4acdc246959a329649c0da104b6da6';
+  const masterHash='b94905dbd5c99d9ae61c2d66aceaf8ef1e0fe48da5039e2903bfe978f0b20594';
+  async function metadata(id){
+    check(/^[\w-]+$/.test(id),'Select a valid Drive item.');
+    const m=await api('/drive/v3/files/'+id+'?fields=id,name,version,mimeType,trashed,ownedByMe,parents,capabilities(canAddChildren),shared,sha256Checksum,webViewLink,appProperties');
+    check(m.id===id && m.ownedByMe && !m.trashed,'Choose an item owned by your Primary account.');
+    return m;
+  }
+  async function destination(){
+    const m=await metadata(FOLDER_ID);
+    check(m.mimeType==='application/vnd.google-apps.folder' && m.capabilities?.canAddChildren,'Authorize the EJ Resume folder first.');
+    return m;
+  }
+  async function pick(kind){
+    check(isConnected(),'Connect Google first.');
+    const {apiKey,appId}=pickerConfig();
+    check(apiKey&&appId,'Enter Picker settings and authorize EJ Resume first.');
+    await loadPickerLibrary();
+    return new Promise((resolve,reject)=>{
+      const view=new google.picker.DocsView(kind==='tracker'?google.picker.ViewId.SPREADSHEETS:google.picker.ViewId.DOCS);
+      view.setIncludeFolders(true);
+      new google.picker.PickerBuilder().setOAuthToken(token).setDeveloperKey(apiKey).setAppId(appId)
+        .addView(view).setCallback(d=>{
+          if(d.action===google.picker.Action.PICKED)resolve(d.docs[0].id);
+          if(d.action===google.picker.Action.CANCEL)reject(Error('Selection canceled.'));
+        }).build().setVisible(true);
     });
-    check(info.id && (info.parents||[]).includes(FOLDER_ID),
-      'Google did not confirm the requested EJ Resume parent folder. Review Drive.');
-    return {id:info.id,name:info.name,
-      webViewLink:info.webViewLink||'https://drive.google.com/file/d/'+encodeURIComponent(info.id)+'/view',
-      reused:false};
+  }
+  async function source(id){
+    const m=await metadata(id);
+    check(m.parents?.length===1 && await sha(m.parents[0])===masterHash,'Select a file directly in Master Resume.');
+    check(/\.(json|pdf|docx)$/i.test(m.name),'Choose JSON, PDF or DOCX.');
+    return m;
+  }
+  async function readMaster(id){
+    const m=await source(id);
+    const data=await api('/drive/v3/files/'+id+'?alt=media',{},true);
+    check(m.sha256Checksum===await sha(data),'Source changed or incomplete. Reload the master.');
+    return {file:new File([data],m.name,{type:m.mimeType}),ref:{id,version:m.version,hash:m.sha256Checksum}};
+  }
+  async function sheets(id,path,body){
+    check(await sha(id)===trackerHash,'Choose the original PM Job Scan Tracker.');
+    return api('/v4/spreadsheets/'+id+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{},false,true);
+  }
+  async function verify(id,file,key){
+    const m=await metadata(id);
+    check(m.name===file.name && m.mimeType===file.mime && m.parents?.length===1 &&
+      m.parents[0]===FOLDER_ID && m.appProperties?.folioRevision===key &&
+      m.sha256Checksum===await sha(file.bytes) && /^https:\/\/(drive|docs)\.google\.com\//.test(m.webViewLink)
+      && m.webViewLink.includes(id),'File, checksum, link or folder mismatch. Inspect Drive before retrying.');
+    return {id,name:m.name,webViewLink:m.webViewLink};
+  }
+  async function upload(file,key) {
+    const {name,bytes,mime}=file;
+    const old=await lookup(name,key);
+    if(old)return {...await verify(old.id,file,key),reused:true};
+    // A lost response must never allocate a second file on retry.
+    const slot='folio.upload.'+key+mime;
+    let id=localStorage.getItem(slot);
+    if(id){
+      try{return {...await verify(id,file,key),reused:true};}
+      catch(e){if(e.message.includes('mismatch'))throw e;}
+    }else{
+      id=(await api('/drive/v3/files/generateIds?count=1&space=drive')).ids[0];
+      check(id,'No upload ID returned.');
+      localStorage.setItem(slot,id);
+    }
+    const meta={id,name,mimeType:mime,parents:[FOLDER_ID],appProperties:{folioVersion:'v0.5',folioRevision:key}};
+    const boundary='folio_'+crypto.randomUUID();
+    const type='multipart/related; boundary='+boundary;
+    const payload=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+      JSON.stringify(meta),'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',
+      bytes,'\r\n--'+boundary+'--\r\n'],{type});
+    try{
+      const result=await api('/upload/drive/v3/files?uploadType=multipart&fields=id',{
+        method:'POST',headers:{'Content-Type':type},body:payload});
+      check(result.id===id,'Unexpected upload response.');
+    }catch(error){
+      try{return {...await verify(id,file,key),reused:true};}catch{throw error;}
+    }
+    return verify(id,file,key);
   }
   async function saveLocal(name,bytes){
     check(desktopFolder,'Choose the synced EJ Resume folder on this computer first.');
     const file=await desktopFolder.getFileHandle(name,{create:true});
+    const existing=await file.getFile();
+    if(existing.size){
+      check(await sha(await existing.arrayBuffer())===await sha(bytes),'Local filename conflict. Preserve both copies manually.');
+      return {name,local:true,reused:true};
+    }
     const out=await file.createWritable();
     try {await out.write(bytes);await out.close();}
     catch(e){try{await out.abort();}catch{}throw e;}
+    check(await sha(await (await file.getFile()).arrayBuffer())===await sha(bytes),'Local verification failed.');
     return {name,local:true,webViewLink:null};
   }
   const digest = str => {
@@ -204,17 +277,19 @@
       {name:fname,mime:'application/json',bytes:encoder.encode(JSON.stringify(record,null,2))}
     ];
   }
-  async function savePackage(job,output,handoff) {
+  async function savePackage(job,output,handoff,current=()=>true) {
     check(!busy,'A Drive upload is already running.');
     check(isConnected() || usingDesktop(),
       'Connect Google Drive or select a local Google Drive sync folder first.');
     busy=true;const results=[];
     try {
-      const key=digest(JSON.stringify({job:job.id,date:job.date,
-        posting:job.posting,profileVersion:job.profile?.version,
-        selected:job.selected,requirements:handoff.requirements,
-        pdf:output.pdf.slice(0,100),docx:output.docx.slice(0,100)}));
+      const cloud=isConnected(),session=token;
+      if(cloud)await destination();
+      const stable={...handoff,generatedAt:undefined};
+      const key=await sha(JSON.stringify([stable,output.pdf,output.docx]));
       const files=packageItems(job,output,handoff);
+      for(const f of files)f.name=f.name.replace(/(\.\w+)$/,'_'+key.slice(0,12)+'$1');
+      handoff={...stable,revision:key,exports:{...stable.exports,pdf:files[0].name,docx:files[1].name}};
       for(const [index,file] of files.entries()){
         if(index===2){
           // The operator receives verified Drive URLs, not just filenames.
@@ -226,17 +301,13 @@
               folderUrl:isConnected()?FOLDER_URL:null}};
           file.bytes=encoder.encode(JSON.stringify(manifest,null,2));
         }
-        const k=file.name+'|'+key;
-        const item=seen.get(k) ||
-          (isConnected() ? await upload(file.name,file.bytes,file.mime,key) :
-            await saveLocal(file.name,file.bytes));
-        seen.set(k,item);
-        results.push(item);
+        check(current()&&session===token&&cloud===isConnected(),'Review or session changed. Check partial files before retry.');
+        results.push(cloud?await upload(file,key):await saveLocal(file.name,file.bytes));
       }
-      return {files:results,folderUrl:isConnected()?FOLDER_URL:null,key};
+      return {files:results,manifest:JSON.parse(new TextDecoder().decode(files[2].bytes)),folderUrl:cloud?FOLDER_URL:null,key};
     } finally{busy=false;}
   }
-  const apiObject={FOLDER_ID,FOLDER_URL,DRIVE_FILE_SCOPE,getClientId,setClientId,pickerConfig,setPickerConfig,authorizeFolder,
+  const apiObject={sha,source,readMaster,metadata,sheets,pick,destination,verify,FOLDER_ID,FOLDER_URL,DRIVE_FILE_SCOPE,getClientId,setClientId,pickerConfig,setPickerConfig,authorizeFolder,
     enabled,setEnabled,isConnected,usingDesktop,connect,disconnect,
     chooseDesktopFolder,savePackage,packageItems,fromBase64,digest};
   if(typeof module!=='undefined'&&module.exports)module.exports=apiObject;

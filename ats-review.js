@@ -53,11 +53,11 @@
       const best=candidates[0]||null;
       const prior=overrides.get(r.id)||{};
       const candidate=best?.overlap.length?best.id:null;
-      const evidenceId=pool.some(e=>e.id===prior.evidenceId)?prior.evidenceId:candidate;
+      const evidenceId=prior.evidenceId===undefined?candidate:pool.find(e=>e.id===prior.evidenceId)?.id||null;
       const decision=['Supported','Partial','Unverified','Missing'].includes(prior.state)?prior.state:'Unverified';
       const kind=['Requirement','Preference','Instruction'].includes(prior.kind)?prior.kind:r.kind;
       return {...r,kind,state:decision,evidenceId,candidateId:candidate,
-        candidateTerms:best?.overlap||[],reviewed:prior.reviewed===true&&decision!=='Unverified',
+        candidateTerms:best?.overlap||[],reviewed:prior.reviewed===true&&decision!=='Unverified'&&(decision==='Missing'||!!evidenceId),
         reviewerNote:String(prior.reviewerNote||'')};
     });
   }
@@ -129,13 +129,13 @@
       .map(d=>({id:d.id,title:d.title,employer:d.employer,date:d.date||''}));
   }
   function handoff(job, files, checks, decisions) {
-    const matches=mapRequirements(job.posting,job.profile,decisions);
+    const matches=mapRequirements(job.requirements||job.posting,job.profile,decisions);
     const summary=coverage(matches);
     return {schema:'folio.application-handoff.v1',generatedAt:new Date().toISOString(),
-      job:{title:job.title,employer:job.employer||'',key:jobKey(job.employer,job.title),
+      job:{id:job.jobId||null,questions:job.questions||'',title:job.title,employer:job.employer||'',key:jobKey(job.employer,job.title),
         url:job.url||'',date:job.date||'',postingDigest:digest(job.posting)},
       approval:{gate1:job.proceed===true,gate2:'PENDING',submission:'NOT_SENT'},
-      source:{version:job.profile?.version||'',selected:copy(job.selected||{}),verified:job.verified===true},
+      source:{driveVersion:job.sourceRef?.version||null,version:job.profile?.version||'',selected:copy(job.selected||{}),verified:job.verified===true},
       requirements:matches,coverage:summary,
       exports:{pdf:files?.pdf||null,docx:files?.docx||null},
       ats:{checks:checks||[],parserVerification:'pending external ATS validation'},

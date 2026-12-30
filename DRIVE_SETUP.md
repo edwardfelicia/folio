@@ -1,17 +1,23 @@
-# Folio v0.4 | Saving approved résumés to EJ Resume
+# Folio v0.5 | Saving approved résumés to EJ Resume
 
 Default destination: [EJ Resume](https://drive.google.com/drive/folders/16jqZSE0HfeDCG4tTGlYsCekPaw_XG67-), folder ID \`16jqZSE0HfeDCG4tTGlYsCekPaw_XG67-\`. This is the **parent application-resume folder**, not the \`Master Resume\` subfolder.
+
+## First use on Pages
+
+Enable Drive, Picker and Sheets in a single Cloud project. In Posting open Set up Google Drive and Sheets, enter the browser identifiers, save setup, connect as the personal owner and select EJ Resume. Choose the original tracker and a JSON, DOCX or PDF directly inside Master Resume. Google grants access per selected item. Confirm the source is the latest verified version. Review all fields and check each approved bullet. A remembered review is unencrypted on this browser. New Drive revisions require review again. Use Choose another master for a replacement file ID. Never enter a client secret.
+
+The operation supplies exact Job ID, URL, Posting, Requirements and Screening questions in Folio intake. Leave answers out. Load tracker jobs checks blank statuses and archives. Ambiguous IDs or mismatched URLs stop selection. Verify live eligibility and duplicates before Proceed. Review evidence, inspect the PDF and Word proof and confirm saving. Folio files records verified links by ID and revision only. If the row changes, refresh and recheck the job. Retry Save after an interruption. Verify any partial files before changing browsers. Manual JSON import/export and local downloads work without Sheets.
 
 ## What saves, and when
 
 Folio never uploads a fictional example. For a real posting, confirm the operation's Gate 1, load only an actual verified master source, review each mandatory job requirement, reach at least 50% reviewed core requirements, correct blocking ATS warnings, and inspect the generated two-page résumé. When you check the visual confirmation, Folio can save the **PDF**, **editable DOCX**, and **private handoff JSON** if you have already connected a permitted folder and left Auto-save enabled. You can use **Save approved package now** instead.
 
-The handoff records the exact job key, approved source revision, requirement evidence, saved PDF/DOCX links, and **Gate 2 PENDING**. Saving files is **not** permission to apply, send an email, share links with an employer, update the application tracker, or invent qualifications. Never auto-replace an existing master résumé.
+The handoff records the exact job key, approved source revision, requirement evidence, saved PDF/DOCX links, and **Gate 2 PENDING**. Saving files is **not** permission to apply, send an email, share links with an employer, change a job status, or invent qualifications. Never auto-replace an existing master résumé.
 
 ## Easiest computer option: Google Drive for desktop
 
 1. Install and sign into Google Drive for desktop using your account, and confirm **EJ Resume** is available as a synced folder on this computer.
-2. In a Chromium-based desktop browser, run the private local Folio or open the public Folio. Under Review, choose **Choose synced Drive folder on this computer**, then select the exact synced **EJ Resume** folder and grant read/write permission.
+2. In a Chromium-based desktop browser, run the private local Folio or open the public Folio. Under Posting, choose **Choose synced Drive folder on this computer**, then select the exact synced **EJ Resume** folder and grant read/write permission.
 3. Leave **Auto-save approved exports** checked. After you finish both reviews, the browser writes the three files into the chosen local folder; Google Drive for desktop handles syncing. The browser cannot independently verify that a local folder truly syncs to the remote Google folder. Inspect the target Drive folder before relying on it. On unsupported phones/browsers, use direct Google OAuth instead.
 
 No Google Cloud project is needed for this local sync option. Browsers may ask for folder permission again in later sessions.

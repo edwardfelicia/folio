@@ -38,7 +38,7 @@
     if(extension==='pdf'){
       const lib=await loadScript(PDFJS,'pdfjsLib');
       lib.GlobalWorkerOptions.workerSrc=PDFWORKER;
-      const document=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+      const document=await lib.getDocument({isEvalSupported:false,data:new Uint8Array(await file.arrayBuffer())}).promise;
       const pages=[];
       for(let n=1;n<=document.numPages;n++){
         const page=await document.getPage(n);
@@ -124,7 +124,7 @@
         lastWasBullet=true;continue;
       }
       if(active&&lastWasBullet && active.bullets.length &&
-        !/^(?:PROFESSIONAL EXPERIENCE|EDWARD JOHN FELICIA|Concurrent roles|Page\s+\d)/i.test(line)){
+        !/^(?:PROFESSIONAL EXPERIENCE|Concurrent roles|Page\s+\d)/i.test(line)){
         active.bullets.at(-1).text+=' '+line;
       }else if(active && /^(?:PROFESSIONAL EXPERIENCE|Page\s+\d)/i.test(line)){
         lastWasBullet=false;
@@ -140,7 +140,7 @@
       contact:emailLine,headline,summary:summary.replace(/\s+/g,' ').trim(),
       skills:skillText.replace(/\s+/g,' ').trim(),
       certifications:'',education:education.replace(/\s+/g,' ').trim(),
-      roles:viable};
+      roles};
     if(education){
       profile.certifications=education.split(/(?=Career Essentials|Fundamentals|Atlassian|Scrum Foundation|Remote Work|ClickUp)/i)
         .slice(1).join(' ').trim() || '';

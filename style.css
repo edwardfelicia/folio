@@ -17,3 +17,5 @@ header #status{margin-left:0;max-width:240px;white-space:nowrap;overflow:hidden;
 .pdf-preview{display:block;width:100%;height:910px;border:1px solid #c6d3d4;border-radius:8px;background:#fff}
 #masterExtract{font:13px/1.5 ui-monospace,monospace;min-height:160px}
 @media(max-width:880px){#version{margin-left:auto}.pdf-preview{height:540px}header #status{max-width:100%}}
+
+#workflow{overflow-wrap:anywhere} #workflow .row{flex-wrap:wrap} #workflow select,#workflow input{max-width:100%;min-width:0} #workflow button{white-space:normal} #flowStatus,#history{white-space:pre-line} #reviewMaster textarea{font:inherit} #health{color:#116352;font-weight:600}
