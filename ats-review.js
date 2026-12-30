@@ -84,10 +84,13 @@
     return issues;
   }
   function exportChecks(job,output){
+    const comparable = value => String(value||'')
+      .replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"')
+      .replace(/\u2013/g,'-').replace(/\s+/g,' ').toLowerCase().trim();
     const issues=atsSourceChecks(job?.profile);
     if(!job?.profile||!output)return [...issues,
       {code:'EXPORT',severity:'block',detail:'A reviewed document export is required.'}];
-    const text=String(output.text||'').replace(/\s+/g,' ').toLowerCase();
+    const text=comparable(output.text);
     for(const label of ['summary','experience','skills','education','certifications']){
       if(!text.includes(label))issues.push({code:'HEADING_'+label.toUpperCase(),
         severity:'block',detail:'Missing clear heading: '+label+'.'});
@@ -101,13 +104,13 @@
         const selected=approved.get(id);
         if(!selected)issues.push({code:'APPROVAL',severity:'block',
           detail:'Selected evidence was not approved: '+role.id+'/'+id});
-        else if(!text.includes(selected.replace(/\s+/g,' ').toLowerCase()))
+        else if(!text.includes(comparable(selected)))
           issues.push({code:'CONTENT',severity:'block',
             detail:'Selected evidence missing from export: '+role.id+'/'+id});
       }
       for(const bullet of role.bullets||[]){
         if(bullet.approved===false && bullet.text?.length>28 &&
-          text.includes(bullet.text.replace(/\s+/g,' ').toLowerCase()))
+          text.includes(comparable(bullet.text)))
           issues.push({code:'UNAPPROVED',severity:'block',
             detail:'Unapproved text leaked into export: '+role.id+'/'+bullet.id});
       }
