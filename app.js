@@ -395,6 +395,8 @@ FolioDiagnostics.install();
 $('version').textContent='v'+FolioDiagnostics.VERSION;
 $('autoDrive').checked=FolioDrive.enabled();
 $('googleClientId').value=FolioDrive.getClientId();
+$('googleApiKey').value=FolioDrive.pickerConfig().apiKey;
+$('googleAppId').value=FolioDrive.pickerConfig().appId;
 $('autoDrive').onchange=()=>{FolioDrive.setEnabled($('autoDrive').checked);
   $('driveStatus').textContent=$('autoDrive').checked?
     'Auto-save enabled after review and an authorized folder connection.':
@@ -407,6 +409,18 @@ $('connectDrive').onclick=async()=>{
     $('driveStatus').textContent='Google connected for this session. Drive scope: create/open app files only. Folder: EJ Resume.';
     if($('visual').checked)maybeAutoSave();
   }catch(e){FolioDiagnostics.record('GOOGLE_AUTH_FAILED');$('driveStatus').textContent=e.message;}
+};
+$('authorizeFolder').onclick=async()=>{
+  $('driveStatus').textContent='Opening Google Picker to authorize EJ Resume...';
+  try{
+    await FolioDrive.authorizeFolder($('googleApiKey').value.trim(),$('googleAppId').value.trim());
+    $('driveStatus').textContent='EJ Resume folder selected and authorized. Test a reviewed package save.';
+    FolioDiagnostics.record('DRIVE_FOLDER_GRANTED','ok');
+    if($('visual').checked)maybeAutoSave();
+  }catch(e){
+    $('driveStatus').textContent=e.message;
+    FolioDiagnostics.record('DRIVE_FOLDER_FAILED');
+  }
 };
 $('disconnectDrive').onclick=()=>{
   FolioDrive.disconnect();lastDriveRevision='';
