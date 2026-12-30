@@ -23,8 +23,9 @@
   function fit(profile,posting,ats,renderer,overrides={},prior={}){
     const {selected,scores}=ranked(profile,posting,ats,prior);
     const chosen=clone(selected),dropped=[];
+    const priority=[...scores.entries()].sort((x,y)=>y[1]-x[1]).map(([id])=>id);
     const check=()=>renderer.layout(profile,chosen,overrides);
-    try{return {selected:chosen,dropped,pages:check().length,exact:true};}
+    try{return {selected:chosen,dropped,priority,pages:check().length,exact:true};}
     catch(e){
       if(!/Page [12] exceeds/.test(e.message))throw e;
       let overflow=e;
@@ -35,7 +36,7 @@
         if(chosen[item.role].length<=1)continue;
         chosen[item.role]=chosen[item.role].filter(id=>id!==item.id);
         dropped.push(item.id);
-        try{return {selected:chosen,dropped,pages:check().length,exact:false};}
+        try{return {selected:chosen,dropped,priority,pages:check().length,exact:false};}
         catch(error){overflow=error;if(!/Page [12] exceeds/.test(error.message))throw error;}
       }
       throw overflow;
