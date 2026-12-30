@@ -137,7 +137,7 @@ function bullets(){
       const row=node('div','',$('roles'));row.className='bullet';
       const label=node('label','',row);label.className='check';
       const cb=node('input','',label);cb.type='checkbox';cb.checked=i>=0;
-      label.append(document.createTextNode(id+' / '+b.text));
+      const copy=node('span',id+' / '+b.text,label);copy.className='bullet-copy';
       cb.onchange=()=>{if(cb.checked)chosen.push(id);else chosen.splice(i,1);bullets();refresh()};
       if(i<0)return;
       row.draggable=true;
