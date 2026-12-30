@@ -104,3 +104,12 @@ test('user-visible diagnostics contain no job text or contact fields',()=>{
   assert.ok(!body.includes('Alex Rivera'));
   assert.ok(!body.includes('example.org'));
 });
+
+test('localhost server permits official Picker subresources and narrow OAuth domains',()=>{
+  const c=fs.readFileSync('./server.py','utf8');
+  assert.ok(c.includes('https://apis.google.com'));
+  assert.ok(c.includes('https://docs.google.com'));
+  assert.ok(c.includes('https://accounts.google.com'));
+  assert.ok(c.includes('https://www.googleapis.com'));
+  assert.ok(!c.includes('https://*.google.com'));
+});
