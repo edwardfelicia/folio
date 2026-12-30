@@ -11,16 +11,19 @@ async function poll(url){
 }
 (async()=>{
  const port=8765,url='http://127.0.0.1:'+port;
- const server=spawn('python',['-m','http.server',String(port),'--bind','127.0.0.1'],
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'folio-pages-subpath-'));
+ fs.symlinkSync(process.cwd(),path.join(root,'folio'),'dir');
+ const entry=url+'/folio/';
+ const server=spawn('python',['-m','http.server',String(port),'--bind','127.0.0.1','--directory',root],
    {stdio:['ignore','pipe','pipe']});
  let browser;
  try{
-  await poll(url+'/example.json');
+  await poll(entry+'example.json');
   browser=await chromium.launch({headless:true});
   const page=await browser.newPage({acceptDownloads:true,viewport:{width:1320,height:860}});
   page.on('dialog',dialog=>dialog.accept());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(url+'/index.html');
+  await page.goto(entry);
   await page.locator('#name').getByText('Operations Manager').waitFor();
   await page.locator('#pages iframe.pdf-preview').waitFor({timeout:45000});
   assert.equal(await page.locator('#version').innerText(),'v0.4.0');
@@ -84,5 +87,5 @@ Mechanical Engineering, Example University.
     'Responsive screen has horizontal overflow');
   assert.deepEqual(errors,[]);
   console.log('STATIC PASS: browser PDF and DOCX exports, version, Drive settings, TXT import, reviewer gate and mobile.');
- }finally{await browser?.close();server.kill();}
+ }finally{await browser?.close();server.kill();fs.rmSync(root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});
