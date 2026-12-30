@@ -26,7 +26,7 @@ async function poll(url){
   await page.goto(entry);
   await page.locator('#name').getByText('Operations Manager').waitFor();
   await page.locator('#pages iframe.pdf-preview').waitFor({timeout:45000});
-  assert.equal(await page.locator('#version').innerText(),'v0.5.0');
+  assert.equal(await page.locator('#version').innerText(),'v0.5.1');
   assert.ok((await page.locator('#driveSettings').innerText()).includes('EJ Resume'));
   await page.locator('nav [data-page=review]').click();
   await page.locator('#visual').check();
@@ -91,7 +91,9 @@ Mechanical Engineering, Example University.
   await page.locator('#localMaster').setInputFiles({name:'master.json',mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify({profile:fixture,proceed:true,verified:true}))});
   await page.locator('#reviewMaster button').waitFor();
-  assert.equal(await page.locator('#reviewMaster input:checked').count(),0);
+  assert.equal(await page.locator('#reviewMaster input[data-bullet]:checked').count(),0);
+  assert.ok(await page.locator('#reviewMaster input:checked').count()<=1,
+    'Only the nonapproval remember-master checkbox may be checked by default.');
   assert.equal(await page.locator('#reviewMaster textarea').first().inputValue(),fixture.version);
   assert.ok(await page.locator('#reviewMaster input[data-bullet]').count()>0);
   assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth))<=377);

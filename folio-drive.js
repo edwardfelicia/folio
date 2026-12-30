@@ -20,6 +20,19 @@
   const saveKey='folio.drive.autosave.v1';
   const pickerKey='folio.drive.picker.api.v1';
   const appIdKey='folio.drive.picker.app.v1';
+  const accountKey='folio.drive.account.email.v1';
+  const selectedPrefix='folio.drive.selected.v1.';
+  const folderGrantKey='folio.drive.folder.approved.v1';
+  let authClient=null;
+  function savedAccount(){try{return localStorage.getItem(accountKey)||'';}catch{return '';}}
+  function setAccountHint(email){
+    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Enter a valid account email.');
+    localStorage.setItem(accountKey,email||'');
+  }
+  function selectedId(kind){try{return localStorage.getItem(selectedPrefix+kind)||'';}catch{return '';}}
+  function rememberId(kind,id){if(/^[A-Za-z0-9_-]+$/.test(id))localStorage.setItem(selectedPrefix+kind,id);}
+  function folderReady(){try{return localStorage.getItem(folderGrantKey)===FOLDER_ID;}catch{return false;}}
+  
   function getClientId(){
     try{return localStorage.getItem(configKey)||'';}catch{return '';}
   }
@@ -75,7 +88,10 @@
               reject(Error('Choose the exact EJ Resume folder. Nothing was uploaded.'));
               return;
             }
-            destination().then(resolve,reject);
+            destination().then(result=>{
+              localStorage.setItem(folderGrantKey,FOLDER_ID);
+              resolve(result);
+            },reject);
           }).build();
         picker.setVisible(true);
       }catch(e){reject(e);}
@@ -100,27 +116,39 @@
       document.head.append(script);
     });
   }
-  async function connect(clientId) {
-    setClientId(clientId);
+  async function authorize(clientId,prompt){
+    if(clientId)setClientId(clientId);
+    const id=getClientId();
+    check(id,'Configure your Google OAuth client ID once.');
     await loadGoogleScript();
     return new Promise((resolve,reject)=>{
-      const client=google.accounts.oauth2.initTokenClient({
-        client_id:clientId,
-        scope:DRIVE_FILE_SCOPE,include_granted_scopes:false,
-        error_callback:()=>reject(Error('Sign-in canceled or blocked.')),
+      authClient=google.accounts.oauth2.initTokenClient({
+        client_id:id,scope:DRIVE_FILE_SCOPE,include_granted_scopes:false,
+        hint:savedAccount()||undefined,
+        error_callback:()=>reject(Error('Google could not restore authorization. Use Connect Google when ready.')),
         callback:r=>{
-          if(r.error || !r.access_token) {reject(Error(r.error||'Google authorization was not granted.'));return;}
+          if(r.error||!r.access_token){reject(Error(r.error||'Google sign-in was not granted.'));return;}
           token=r.access_token;expiry=Date.now()+Number(r.expires_in||3500)*1000;
-          resolve({folder:FOLDER_URL,scope:DRIVE_FILE_SCOPE});
+          resolve({folder:FOLDER_URL,scope:DRIVE_FILE_SCOPE,restored:prompt===''});
         }
       });
-      try{client.requestAccessToken({prompt:'consent'});}catch(e){reject(e);}
+      try{authClient.requestAccessToken({prompt,login_hint:savedAccount()||undefined});}
+      catch(e){reject(e);}
     });
+  }
+  function connect(clientId){
+    return authorize(clientId,getClientId()?'':'consent')
+      .catch(()=>authorize(clientId,'consent'));
+  }
+  async function connectSilent(){
+    if(isConnected())return true;
+    if(!getClientId())return false;
+    try{await authorize(getClientId(),'');return true;}catch{return false;}
   }
   function disconnect(){
     if(token && typeof window!=='undefined' && window.google?.accounts?.oauth2)
       window.google.accounts.oauth2.revoke(token,()=>{});
-    token=null;expiry=0;desktopFolder=null;
+    token=null;expiry=0;desktopFolder=null;authClient=null;
   }
   async function chooseDesktopFolder(){
     check(typeof window!=='undefined' && typeof window.showDirectoryPicker==='function',
@@ -145,7 +173,11 @@
     }catch{throw Error('Google Drive connection failed. Keep the local copy.');}
     if(response.ok&&binary)return response.arrayBuffer();
     const json=await response.json().catch(()=>({}));
-    if(!response.ok)throw Error(errorDetail(response.status,json));
+    if(!response.ok){
+      const error=Error(errorDetail(response.status,json));
+      error.status=response.status;
+      throw error;
+    }
     return json;
   }
   function escapeQuery(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
@@ -172,17 +204,30 @@
     check(m.mimeType==='application/vnd.google-apps.folder' && m.capabilities?.canAddChildren,'Authorize the EJ Resume folder first.');
     return m;
   }
-  async function pick(kind){
-    check(isConnected(),'Connect Google first.');
+  async function pick(kind,force=false){
+    check(isConnected(),'Reconnect Google once to access your approved files.');
+    if(!force){
+      const id=selectedId(kind);
+      if(id){
+        try{await metadata(id);return id;}
+        catch(e){if(e.status!==403&&e.status!==404)throw e;localStorage.removeItem(selectedPrefix+kind);}
+      }
+    }
     const {apiKey,appId}=pickerConfig();
-    check(apiKey&&appId,'Enter Picker settings and authorize EJ Resume first.');
+    check(apiKey&&appId,'Enter the Picker settings once in Google setup.');
     await loadPickerLibrary();
     return new Promise((resolve,reject)=>{
-      const view=new google.picker.DocsView(kind==='tracker'?google.picker.ViewId.SPREADSHEETS:google.picker.ViewId.DOCS);
+      const view=new google.picker.DocsView(kind==='tracker'?
+        google.picker.ViewId.SPREADSHEETS:google.picker.ViewId.DOCS);
       view.setIncludeFolders(true);
-      new google.picker.PickerBuilder().setOAuthToken(token).setDeveloperKey(apiKey).setAppId(appId)
-        .addView(view).setCallback(d=>{
-          if(d.action===google.picker.Action.PICKED)resolve(d.docs[0].id);
+      new google.picker.PickerBuilder().setOAuthToken(token).setDeveloperKey(apiKey)
+        .setAppId(appId).addView(view).setCallback(d=>{
+          if(d.action===google.picker.Action.PICKED){
+            const id=d.docs?.[0]?.id;
+            if(!id){reject(Error('No selected file was returned.'));return;}
+            rememberId(kind,id);
+            resolve(id);
+          }
           if(d.action===google.picker.Action.CANCEL)reject(Error('Selection canceled.'));
         }).build().setVisible(true);
     });
@@ -307,7 +352,7 @@
       return {files:results,manifest:JSON.parse(new TextDecoder().decode(files[2].bytes)),folderUrl:cloud?FOLDER_URL:null,key};
     } finally{busy=false;}
   }
-  const apiObject={sha,source,readMaster,metadata,sheets,pick,destination,verify,FOLDER_ID,FOLDER_URL,DRIVE_FILE_SCOPE,getClientId,setClientId,pickerConfig,setPickerConfig,authorizeFolder,
+  const apiObject={sha,source,readMaster,metadata,sheets,pick,destination,verify,FOLDER_ID,FOLDER_URL,DRIVE_FILE_SCOPE,getClientId,setClientId,pickerConfig,setPickerConfig,authorizeFolder,connectSilent,savedAccount,setAccountHint,selectedId,rememberId,folderReady,
     enabled,setEnabled,isConnected,usingDesktop,connect,disconnect,
     chooseDesktopFolder,savePackage,packageItems,fromBase64,digest};
   if(typeof module!=='undefined'&&module.exports)module.exports=apiObject;
