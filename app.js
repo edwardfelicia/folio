@@ -20,10 +20,19 @@ function status(s){
   if(s!=='Report copied')dirty=s==='Unsaved';
   $('status').textContent=s;
 }
+function warnDuplicates(){
+  if(!job || job.demo){$('duplicateNotice').textContent='';return;}
+  const dup=FolioATS.duplicateDrafts(job,saved());
+  $('duplicateNotice').textContent=dup.length?
+    'Possible duplicate in local drafts: '+dup.length+
+    '. Verify prior application history in the official tracker before Gate 1.':
+    'No duplicate found in this browser; check the official application tracker separately.';
+}
 function list(){
   $('drafts').replaceChildren(new Option('Open a saved draft',''));
   saved().forEach((j,i)=>$('drafts').add(new Option((i+1)+'. '+j.title+' / '+j.employer+' / '+j.date,j.id)));
   $('drafts').value=saved().some(j=>j.id===job.id)?job.id:'';
+  warnDuplicates();
 }
 function demo(){
   openJob({id:byId(),demo:true,profile:clone(example),selected:ids(example),ratings:[],
@@ -31,7 +40,7 @@ function demo(){
     posting:'Inventory planning\nSupplier coordination\nExcel\nSAP administration\nScrum preferred\nApply with a résumé'});
 }
 function openJob(j){
-  job=j;
+  job=j;lastDriveRevision='';$('driveFiles').replaceChildren();
   fields.forEach(k=>$(k).value=j[k]||'');
   $('proceed').checked=!!j.proceed;
   $('profile').value='';
@@ -64,7 +73,9 @@ function show(page){
 }
 function ready(){return job.demo || (job.proceed && job.verified && job.title?.trim() && job.posting?.trim())}
 function refresh(){
+  lastDriveRevision='';$('driveFiles').replaceChildren();
   status('Unsaved');
+  warnDuplicates();
   $('tag').textContent=job.demo?'Fictional example':job.proceed?'Gate 1 confirmed':'Awaiting Gate 1';
   $('name').textContent=job.title||'New application';
   $('source').textContent=[job.employer||'Unnamed employer',job.profile?.version||'No source selected'].join(' / ');
@@ -153,6 +164,7 @@ function evidence(){
     const store=()=>{
       const state=decision.value,kind=category.value;
       job.ratings[i]={id:r.id,kind,state,evidenceId:evidence.value,reviewed:reviewed.checked&&state!=='Unverified',reviewerNote:note.value};
+      lastDriveRevision='';$('driveFiles').replaceChildren();
       $('visual').checked=false;status('Unsaved');showATSSummary();report();
     };
     category.onchange=store;decision.onchange=()=>{reviewed.checked=false;store()};
@@ -210,7 +222,7 @@ function report(){
     const hits=FolioATS.words(r.text).filter(w=>FolioATS.words(output.text).includes(w));
     return r.kind+' / '+r.state+(r.reviewed?' / reviewed':' / unverified')+' / '+r.text+'\nPDF word overlap: '+(hits.join(', ')||'none')+'\nEvidence: '+(r.evidenceId||'none')+(r.reviewerNote?'\nReview note: '+r.reviewerNote:'');
   });
-  $('atsWarnings').textContent=FolioATS.atsSourceChecks(job.profile).map(x=>x.severity.toUpperCase()+': '+x.detail).join('\n');
+  $('atsWarnings').textContent=FolioATS.exportChecks(job,output).map(x=>x.severity.toUpperCase()+': '+x.detail).join('\n');
   $('report').textContent=[job.title+' / '+(job.employer||'Unnamed'),output.filename,
     'Source: '+job.profile.version,'Selected: '+Object.values(job.selected).flat().join(', '),
     (output.ats_checks?.browser_generated?
@@ -440,7 +452,7 @@ $('chooseLocalDrive').onclick=async()=>{
 function driveEligible(){
   if(!output||!ready()||job.demo||!$('visual').checked)
     throw Error('Use a real Gate 1-approved job, verified source and checked two-page preview first.');
-  const checks=FolioATS.atsSourceChecks(job.profile);
+  const checks=FolioATS.exportChecks(job,output);
   if(checks.some(x=>x.severity==='block'))
     throw Error('Source ATS checks have blocking issues. Review date/contact fields first.');
   const mapped=FolioATS.mapRequirements(job.posting,job.profile,job.ratings);
@@ -456,7 +468,7 @@ async function saveApprovedPackage(){
   $('driveStatus').textContent='Checking requirements and saving approved files...';
   try{
     driveEligible();
-    const checks=FolioATS.atsSourceChecks(job.profile);
+    const checks=FolioATS.exportChecks(job,output);
     const handoff=FolioATS.handoff(job,
       {pdf:output.filename,docx:output.docx_filename},checks,job.ratings);
     const saved=await FolioDrive.savePackage(job,output,handoff);
