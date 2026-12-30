@@ -26,7 +26,7 @@ async function poll(url){
   await page.goto(entry);
   await page.locator('#name').getByText('Operations Manager').waitFor();
   await page.locator('#pages iframe.pdf-preview').waitFor({timeout:45000});
-  assert.equal(await page.locator('#version').innerText(),'v0.5.0');
+  assert.equal(await page.locator('#version').innerText(),'v0.5.1');
   assert.ok((await page.locator('#driveSettings').innerText()).includes('EJ Resume'));
   await page.locator('nav [data-page=review]').click();
   await page.locator('#visual').check();

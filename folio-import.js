@@ -70,84 +70,11 @@
     return (end?rest.slice(0,end.index):rest).trim();
   }
   function candidateFromText(text,priorVersion=''){
-    const lines=String(text||'').replace(/\r/g,'').split('\n')
-      .map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
-    if(!lines.length)throw Error('No résumé text was extracted.');
-    const name=lines.find(s=>/^[A-Z][A-Z\s.'-]{5,65}$/.test(s) &&
-      !/^(SUMMARY|PROFESSIONAL|EDUCATION|EXPERIENCE|SKILLS|SELECTED)/.test(s))||
-      lines.find(s=>/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,4}$/.test(s))||'';
-    const emailLine=lines.find(s=>/\S+@\S+\.\S+/.test(s))||'';
-    const headline=lines.find(s=>s.toLowerCase().includes('project manager') &&
-      s!==name && !/^\s*[•\-]/.test(s))||'';
-    const summary=section(text,/\bSUMMARY\s*\n/i,/\n(?:PROFESSIONAL EXPERIENCE|EXPERIENCE|EMPLOYMENT HISTORY)\b/i);
-    const experience=section(text,/\b(?:PROFESSIONAL EXPERIENCE|EXPERIENCE|EMPLOYMENT HISTORY)\s*\n/i,
-      /\n(?:SELECTED WORK|SKILLS AND TOOLS|EDUCATION|SKILLS)\b/i);
-    const skillText=section(text,/\b(?:SKILLS AND TOOLS|SKILLS)\s*\n/i,
-      /\n(?:EDUCATION|CREDENTIALS|PROFESSIONAL CREDENTIALS|COMPLETED TRAINING)\b/i);
-    const education=section(text,/\b(?:EDUCATION AND COMPLETED TRAINING|EDUCATION AND PROFESSIONAL CREDENTIALS|EDUCATION)\s*\n/i,/$(?![\s\S])/);
-    const warning=[];
-    if(!name)warning.push('Name not detected; copy from the exact source.');
-    if(!emailLine)warning.push('Verified contact line not detected.');
-    if(!summary)warning.push('Summary section not detected.');
-    if(!skillText)warning.push('Skills section not detected.');
-    if(!education)warning.push('Education/credentials section not detected.');
-    const parts=experience.split(/\n+/).map(x=>x.trim()).filter(Boolean);
-    const roles=[];let parent='',active=null,lastWasBullet=false;
-    const month='(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
-    const datePattern=new RegExp('^('+month+'\\s+\\d{4})\\s*-\\s*(Present|'+month+'\\s+\\d{4})(?:\\s*\\|.*)?$','i');
-    const inlinePattern=new RegExp('^(.+?)\\s*\\|\\s*('+month+'\\s+\\d{4})\\s*-\\s*(Present|'+month+'\\s+\\d{4})$','i');
-    for(let i=0;i<parts.length;i++){
-      let line=parts[i];
-      if(/^\S.+\|\s*(?:Contract|Part-time|Full-time)$/i.test(line)){
-        parent=line.split('|')[0].trim();active=null;continue;
-      }
-      const inline=line.match(inlinePattern),standalone=line.match(datePattern);
-      if(inline||standalone){
-        const header=inline?inline[1]:parts[i-1]||'';
-        const roleName=header.split('|').map(x=>x.trim());
-        const role=parent&&inline?
-          {company:parent,title:header}:
-          {company:roleName[0]||'',title:roleName.slice(1).join(' | ')||''};
-        const start=inline?inline[2]:standalone[1],end=inline?inline[3]:standalone[2];
-        active={id:'r'+String(roles.length+1).padStart(2,'0'),company:role.company,
-          title:role.title,start,end,bullets:[]};
-        roles.push(active);lastWasBullet=false;
-        if(!inline && i>0 && !parts[i-1].startsWith('•'))parent=role.company;
-        continue;
-      }
-      if(/^(?:•|[-*])\s*/.test(line)){
-        if(!active){warning.push('Evidence before a recognized role needs manual mapping.');continue;}
-        line=line.replace(/^(?:•|[-*])\s*/,'').trim();
-        if(!line){lastWasBullet=false;continue;}
-        active.bullets.push({id:active.id+'b'+String(active.bullets.length+1).padStart(2,'0'),
-          text:line,approved:false});
-        lastWasBullet=true;continue;
-      }
-      if(active&&lastWasBullet && active.bullets.length &&
-        !/^(?:PROFESSIONAL EXPERIENCE|Concurrent roles|Page\s+\d)/i.test(line)){
-        active.bullets.at(-1).text+=' '+line;
-      }else if(active && /^(?:PROFESSIONAL EXPERIENCE|Page\s+\d)/i.test(line)){
-        lastWasBullet=false;
-      }
-    }
-    const viable=roles.filter(r=>r.bullets.length>0);
-    if(viable.length!==roles.length)
-      warning.push('Some roles have no detected bullets and need manual mapping.');
-    if(!viable.length)warning.push('Could not map dated roles. Build source JSON manually from extracted text.');
-    warning.push('All imported bullets are unapproved. Compare each detail with the original master before use.');
-    const date=new Date().toISOString().slice(0,10);
-    const profile={version:'Imported '+date+(priorVersion?' from '+priorVersion:''),name,
-      contact:emailLine,headline,summary:summary.replace(/\s+/g,' ').trim(),
-      skills:skillText.replace(/\s+/g,' ').trim(),
-      certifications:'',education:education.replace(/\s+/g,' ').trim(),
-      roles};
-    if(education){
-      profile.certifications=education.split(/(?=Career Essentials|Fundamentals|Atlassian|Scrum Foundation|Remote Work|ClickUp)/i)
-        .slice(1).join(' ').trim() || '';
-    }
-    if(!profile.certifications)warning.push('Credentials not independently detected. Copy verified credentials from source or leave blank until resolved.');
-    return {profile,warnings:warning,raw:text,
-      approved:false,sourceIsUnverified:true,detectedRoles:viable.length};
+    const parser=typeof window!=='undefined'?window.FolioMasterParser:require('./folio-master-parser-v051.js');
+    const result=parser.extract(text,priorVersion);
+    if(!result.detectedBullets||!result.detectedRoles)
+      throw Error('PDF import could not map employment evidence. Choose the prepared master JSON instead.');
+    return result;
   }
   const api={textFromFile,candidateFromText,PDFJS,MAMMOTH};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;

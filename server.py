@@ -19,6 +19,7 @@ EXAMPLE = json.loads((ROOT / 'example.json').read_text(encoding='utf8'))
 HOST = '127.0.0.1:8746'
 PUBLIC = {'index.html':'text/html', 'app.js':'text/javascript',
           'source-review.js':'text/javascript', 'ats-review.js':'text/javascript',
+          'folio-layout-v051.js':'text/javascript', 'folio-master-parser-v051.js':'text/javascript', 'folio-posting-v051.js':'text/javascript',
           'folio-browser-renderer.js':'text/javascript', 'folio-drive.js':'text/javascript', 'folio-tracker.js':'text/javascript', 'folio-workflow.js':'text/javascript',
           'folio-import.js':'text/javascript', 'folio-diagnostics.js':'text/javascript',
           'style.css':'text/css', 'example.json':'application/json'}

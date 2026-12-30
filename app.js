@@ -17,6 +17,48 @@ function node(tag,text,parent) {
   parent.append(el);
   return el;
 }
+function inlineMessage(s){
+  const target=$('flowStatus')||$('issue');if(target)target.textContent=String(s);
+  status('Review required');
+}
+function updateAgentStatus(){
+  if(!$('agentStatus')||!job)return;
+  let coverage=null,fit=null;
+  try{if(job.profile)coverage=FolioATS.coverage(mapped());}catch{}
+  try{
+    if(job.profile&&job.selected&&Object.keys(job.selected).length)
+      fit=output?.ats_checks?.pageFit||FolioFit.measure({
+        ...job.profile,...Object.fromEntries(['headline','summary','skills']
+          .filter(k=>job.overrides?.[k]).map(k=>[k,job.overrides[k]]))
+      },job.selected,job);
+  }catch(e){fit={fit:false,error:e.code||'INVALID_LAYOUT',detail:e.details||null};}
+  const links=verifiedManifest?.exports||{};
+  const status={
+    version:'0.5.1',job:{id:job.id||null,trackerId:job.jobId||null,title:job.title||'',selectedFromTracker:!!job.tracker},
+    master:{fileId:job.sourceRef?.id||null,driveVersion:job.sourceRef?.version||null,
+      checksum:job.sourceRef?.hash||null,sourceVersion:job.profile?.version||null,verified:!!job.verified},
+    gate1:job.proceed===true,gate2:'PENDING',requirements:coverage,
+    pageFit:fit?{fit:!!fit.fit,pages:2,bodySize:fit.bodySize||null,
+      heights:fit.heights||null,capacity:fit.cap||null,page:fit.page||null,
+      overBy:fit.overBy||0,dropSuggestions:fit.dropCandidates||[]}:null,
+    review:{pdfAndWord:!!$('visual')?.checked},saved:{
+      pdfId:(links.pdfLink||'').match(/\/d\/([^/]+)/)?.[1]||null,
+      docxId:(links.docxLink||'').match(/\/d\/([^/]+)/)?.[1]||null,
+      handoffId:verifiedManifest?.handoffFileId||null,folder:'EJ Resume',
+      trackerRow:job.trackerFilesRecorded?'verified':'pending'}
+  };
+  $('agentStatus').textContent=JSON.stringify(status);
+}
+function queueConfirm(message,onApprove){
+  const panel=$('inlineConfirm');panel.hidden=false;panel.replaceChildren();
+  node('p',message,panel);
+  const actions=node('div','',panel);actions.className='row';
+  const yes=node('button','Confirm action',actions);
+  const no=node('button','Cancel',actions);
+  yes.dataset.agentAction='confirm';no.dataset.agentAction='cancel';
+  yes.onclick=()=>{panel.hidden=true;panel.replaceChildren();onApprove();};
+  no.onclick=()=>{panel.hidden=true;panel.replaceChildren();inlineMessage('Action canceled.');};
+}
 function status(s){
   if(s!=='Report copied')dirty=s==='Unsaved';
   $('status').textContent=s;
@@ -53,10 +95,12 @@ function openJob(j){
   $('guidedDiff').replaceChildren(); $('guidedVerify').checked=false;
   setupGuided();
   $('library').open=!job.profile;
+  for(const k of ['headline','summary','skills'])$('override'+k[0].toUpperCase()+k.slice(1)).value=j.overrides?.[k]||'';
   list();
   show('job');
   refresh();
   status(j.demo?'Fictional example':saved().some(x=>x.id===j.id)?'Saved locally':'Unsaved');
+  updateAgentStatus();
 }
 function fresh(copy){
   const p=job.demo||job.sourceRef?null:job.profile;
@@ -65,7 +109,7 @@ function fresh(copy){
 }
 function show(page){
   if(page!=='job'&&!ready()){
-    alert('Confirm Proceed, complete the posting and use a reviewed source in Source library.');
+    inlineMessage('Confirm Gate 1, the posting and a reviewed master before opening Evidence or Review.');
     return;
   }
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==page);
@@ -77,6 +121,7 @@ function ready(){return job.demo || (job.proceed && job.verified && job.title?.t
 function refresh(){
   recoverCopy();verifiedManifest=null;
   lastDriveRevision='';$('driveFiles').replaceChildren();
+  job.trackerFilesRecorded=false;
   status('Unsaved');
   warnDuplicates();
   $('tag').textContent=job.demo?'Fictional example':job.proceed?'Gate 1 confirmed':'Awaiting Gate 1';
@@ -93,17 +138,11 @@ function refresh(){
   $('count').textContent='';
   $('report').textContent='';
   $('issue').textContent=ready()?'Rendering locally…':'Complete the job, confirm Proceed and review your source in Source library.';
+  updateAgentStatus();
   if(!ready())return;
   timer=setTimeout(async()=>{
     try{
-      let data;
-      const local=['127.0.0.1','localhost'].includes(location.hostname);
-      if(local){
-        const res=await fetch('/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(job)});
-        if(res.ok)data=await res.json();
-        else if([404,405,501].includes(res.status))data=await FolioBrowser.render(job);
-        else throw Error((await res.json().catch(()=>({}))).error||'Local renderer rejected the reviewed source.');
-      }else data=await FolioBrowser.render(job);
+      const data=await FolioBrowser.render(job);
       if(token!==revision)return;
       output=data;
       $('issue').textContent='';
@@ -126,9 +165,9 @@ function refresh(){
         node('p','Browser-generated PDF preview. Check both pages, especially wrapping and page breaks.', $('pages'));
       }
       FolioDiagnostics.record('RENDER_OK','ok');
-      report();
+      report();updateAgentStatus();
     }catch(e){if(token===revision){$('issue').textContent=e.message;
-      FolioDiagnostics.record('RENDER_FAILED');}}
+      FolioDiagnostics.record('RENDER_FAILED');updateAgentStatus();}}
   },220);
 }
 function words(s){
@@ -150,32 +189,40 @@ function rows(){
 }
 function evidence(){
   $('matches').replaceChildren();
-  mapped().forEach((r,i)=>{
+  const entries=mapped();
+  $('postingSummary').textContent=entries.filter(r=>r.kind==='Requirement').length+
+    ' qualifications / '+entries.filter(r=>r.kind!=='Requirement').length+' informational lines';
+  entries.forEach((r,i)=>{
+    if(r.kind==='Instruction')return;
     const box=node('div','',$('matches'));box.className='entry';
+    box.dataset.reqId=r.id;box.dataset.agentKind=r.kind;box.id='requirement-'+r.id;
     node('b',r.id+' / '+r.text,box);
     if(r.mandatory)node('p','Mandatory wording: verify before Gate 1 or Gate 2.',box);
-    const category=node('select','',box);category.setAttribute('aria-label',r.id+' category');
+    const category=node('select','',box);category.dataset.agentField='requirement-type';category.setAttribute('aria-label',r.id+' category');
     ['Requirement','Preference','Instruction'].forEach(v=>category.add(new Option(v,v)));category.value=r.kind;
-    const decision=node('select','',box);decision.setAttribute('aria-label',r.id+' decision');
+    const decision=node('select','',box);decision.dataset.agentField='requirement-status';decision.setAttribute('aria-label',r.id+' decision');
     ['Unverified','Supported','Partial','Missing'].forEach(v=>decision.add(new Option(v,v)));decision.value=r.state;
     const label=node('label','',box);label.className='check';
-    const reviewed=node('input','',label);reviewed.type='checkbox';reviewed.checked=r.reviewed;
+    const reviewed=node('input','',label);reviewed.type='checkbox';reviewed.dataset.agentField='requirement-verified';reviewed.checked=r.reviewed;
     label.append(document.createTextNode('I verified the actual source evidence for this decision.'));
     node('p','Candidate only: '+(r.candidateId||'no candidate')+'; common terms: '+(r.candidateTerms.join(', ')||'none'),box);
-    const evidence=node('input','',box);evidence.value=r.evidenceId||'';evidence.setAttribute('aria-label',r.id+' stable evidence ID');evidence.placeholder='Verified source/bullet ID';
+    const evidence=node('input','',box);evidence.dataset.agentField='requirement-evidence';evidence.value=r.evidenceId||'';evidence.setAttribute('aria-label',r.id+' stable evidence ID');evidence.placeholder='Verified source/bullet ID';
     const note=node('input','',box);note.value=r.reviewerNote;note.setAttribute('aria-label',r.id+' review note');note.placeholder='Reviewer rationale or gap';
     const store=()=>{
       const state=decision.value,kind=category.value;
-      job.ratings[i]={id:r.id,kind,state,evidenceId:evidence.value,reviewed:reviewed.checked&&state!=='Unverified',reviewerNote:note.value};
+      const next={id:r.id,text:r.text,kind,state,evidenceId:evidence.value,
+        reviewed:reviewed.checked&&state!=='Unverified',reviewerNote:note.value};
+      const at=job.ratings.findIndex(x=>x?.id===r.id);
+      if(at>=0)job.ratings[at]=next;else job.ratings.push(next);
       lastDriveRevision='';$('driveFiles').replaceChildren();
-      $('visual').checked=false;verifiedManifest=null;recoverCopy();status('Unsaved');showATSSummary();report();
+      $('visual').checked=false;verifiedManifest=null;recoverCopy();status('Unsaved');showATSSummary();report();updateAgentStatus();
     };
     category.onchange=store;decision.onchange=()=>{reviewed.checked=false;store()};
     evidence.onchange=()=>{reviewed.checked=false;store()};
     reviewed.onchange=store;note.onchange=store;
   });
   showATSSummary();
-  bullets();
+  bullets();updateAgentStatus();
 }
 function showATSSummary(){
   const m=mapped(),c=FolioATS.coverage(m),checks=FolioATS.atsSourceChecks(job.profile);
@@ -198,9 +245,9 @@ function bullets(){
       const b=all.find(b=>b.id===id);
       if(!b)return;
       const i=chosen.indexOf(id);
-      const row=node('div','',$('roles'));row.className='bullet';
+      const row=node('div','',$('roles'));row.className='bullet';row.dataset.bulletId=id;row.dataset.roleId=r.id;
       const label=node('label','',row);label.className='check';
-      const cb=node('input','',label);cb.type='checkbox';cb.checked=i>=0;
+      const cb=node('input','',label);cb.type='checkbox';cb.checked=i>=0;cb.dataset.agentField='bullet-pick';
       const copy=node('span',id+' / '+b.text,label);copy.className='bullet-copy';
       cb.onchange=()=>{if(cb.checked)chosen.push(id);else chosen.splice(i,1);bullets();refresh()};
       if(i<0)return;
@@ -220,6 +267,7 @@ function bullets(){
 function report(){
   $('download').disabled=!output||!$('visual').checked;
   $('downloadDocx').disabled=!output?.docx||!$('visual').checked;
+  updateAgentStatus();
   if(!output)return;
   const lines=mapped().map(r=>{
     const hits=FolioATS.words(r.text).filter(w=>FolioATS.words(output.text).includes(w));
@@ -246,13 +294,24 @@ fields.forEach(k=>$(k).oninput=()=>{
   if(['employer','title','url','board'].includes(k)){
     job.tracker=null;job.jobId='';job.questions='';job.requirements='';job.ratings=[];$('history').textContent='Manual job. Tracker sync detached.';
   }
-  if(k==='posting'){job.ratings=[];job.requirements='';job.questions='';}
+  if(k==='posting'){job.requirements='';job.questions='';}
   refresh();
 });
 $('visual').onchange=()=>{report();if($('visual').checked)maybeAutoSave();};
 $('zoom').onclick=()=>{$('zoom').textContent=$('pages').classList.toggle('large')?'Fit width':'Enlarge'};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));
 $('analyze').onclick=()=>show('facts');
+$('bulkInstruction').onclick=()=>{
+  job.ratings=FolioATS.bulkInstruction(job.requirements||job.posting,job.ratings);
+  evidence();status('Unsaved');recoverCopy();inlineMessage('Informational lines marked Instruction. Qualifications still require review.');
+};
+for(const [field,input] of [['headline','overrideHeadline'],['summary','overrideSummary'],['skills','overrideSkills']]){
+  $(input).oninput=()=>{
+    job.overrides={...(job.overrides||{}),[field]:$(input).value};
+    refresh();recoverCopy(); // No Gate 1 reset, no archive, no decision reset.
+  };
+}
+
 $('sort').onclick=()=>{
   for(const r of job.profile.roles){
     const score=id=>overlap(r.bullets.find(b=>b.id===id).text,job.posting).length;
@@ -270,23 +329,27 @@ $('copy').onclick=async()=>{if(output){await navigator.clipboard.writeText($('re
 $('notes').onclick=()=>{if(output)download(job.id+'.txt',$('report').textContent)};
 $('spec').onclick=()=>jsonFile(job.id+'.json',{...job,proceed:false,verified:false});
 $('handoff').onclick=()=>{
-  if(!output||!ready())return alert('Complete Gate 1, review the source and produce the preview before exporting.');
+  if(!output||!ready())return inlineMessage('Complete Gate 1, source review and preview first.');
   const result=verifiedManifest||FolioATS.handoff(job,{pdf:output.filename,docx:output.docx_filename||null},FolioATS.atsSourceChecks(job.profile),job.ratings);
   jsonFile('Folio_handoff_'+FolioATS.digest(job.title+'|'+job.employer+'|'+job.posting)+'.json',result);
 };
 $('template').onclick=()=>jsonFile('example.json',example);
 $('save').onclick=()=>{
   try{localStorage.setItem(key,JSON.stringify([job,...saved().filter(j=>j.id!==job.id)]));list();status('Saved locally')}
-  catch{alert('Storage unavailable. Download a job spec for backup.')}
+  catch{inlineMessage('Storage unavailable. Download a private job spec backup.')}
 };
-const leave=()=> !dirty||confirm('Leave this draft without saving your changes?');
+const leave=()=>{
+  if(!dirty||job?.demo)return true;
+  try{localStorage.setItem(key,JSON.stringify([job,...saved().filter(j=>j.id!==job.id)]));return true;}
+  catch{inlineMessage('Save a job-spec backup before changing drafts.');return false;}
+};
 $('drafts').onchange=()=>{const j=saved().find(j=>j.id===$('drafts').value);if(j&&leave())openJob({...j,proceed:false});else list()};
 $('newJob').onclick=()=>{if(leave())fresh(false)};
 $('duplicate').onclick=()=>{if(leave())fresh(true)};
 $('remove').onclick=()=>{
-  if(confirm('Remove this draft and its local saved copy?')){
+  queueConfirm('Delete this local job draft? Drive files and the master résumé remain unchanged.',()=>{
     localStorage.setItem(key,JSON.stringify(saved().filter(j=>j.id!==job.id)));demo();
-  }
+  });
 };
 $('sample').onclick=()=>{if(leave())demo()};
 $('editSource').onclick=()=>{$('profile').value=JSON.stringify(job.profile||example,null,2);$('profile').oninput()};
@@ -312,20 +375,40 @@ function reviewPanel(target, before, after, reviews){
   }
   return changes;
 }
-function applyReviewed(p, changes, reviews){
+function applyReviewed(p,changes,reviews){
   validate(p);
   if(p.version===job.profile?.version && changes.length)
-    throw Error('Give a revised source a new version before applying.');
-  if(!changes.length)throw Error('No source revision to apply.');
+    throw Error('Give a real master revision a new version.');
+  if(!changes.length)throw Error('No master source changes to apply.');
   FolioSource.requireReviewed(changes,reviews);
   if(JSON.stringify(p)===JSON.stringify(example)||p.contact?.includes('example.org'))
     throw Error('Replace the fictional source before personal use.');
-  if(!confirm('Archive this job version and use the reviewed source in a new draft? The new draft requires a fresh Proceed.'))return;
-  const fork=FolioSource.forkDraft(job,saved(),p,byId);
-  localStorage.setItem(key,JSON.stringify(fork.saved));
-  delete fork.next.sourceRef;
-  openJob(fork.next);
-  status('New unsaved draft / Gate 1 required');
+  const old=job.profile;
+  const previous=new Map((old?.roles||[]).flatMap(r=>r.bullets.map(b=>[r.id+'/'+b.id,b])));
+  const selected={};
+  for(const role of p.roles){
+    const original=(job.selected||{})[role.id]||[];
+    selected[role.id]=original.filter(id=>{
+      const now=role.bullets.find(b=>b.id===id),prior=previous.get(role.id+'/'+id);
+      return now?.approved===true&&prior?.text===now.text;
+    });
+    if(!selected[role.id].length)
+      selected[role.id]=role.bullets.filter(b=>b.approved===true).map(b=>b.id);
+  }
+  job.ratings=(job.ratings||[]).filter(r=>{
+    if(!r.evidenceId)return true;
+    if(String(r.evidenceId).startsWith('source/')){
+      const field=String(r.evidenceId).slice(7);
+      return !!old && old[field]===p[field];
+    }
+    const [roleId,id]=String(r.evidenceId).split('/');
+    const current=p.roles.find(role=>role.id===roleId)?.bullets.find(b=>b.id===id);
+    return !!(current?.approved&&previous.get(roleId+'/'+id)?.text===current.text);
+  });
+  job.profile=clone(p);job.selected=selected;job.proceed=false;job.verified=true;job.demo=false;
+  job.sourceRef=null;$('proceed').checked=false;
+  setupGuided();refresh();
+  inlineMessage('Master updated in this job. Gate 1 needs reconfirmation; unchanged evidence and picks were retained. No archive was created.');
 }
 $('diff').onclick=()=>{
   try{
@@ -336,13 +419,13 @@ $('diff').onclick=()=>{
     sourceChanges=reviewPanel('sourceDiff',job.profile,p,reviewedSource);
     compared=$('profile').value;
     $('changes').textContent=sourceChanges.length?'Compare each change above, then confirm review.':'No differences.';
-  }catch(e){compared='';sourceChanges=[];$('sourceDiff').replaceChildren();alert(e.message)}
+  }catch(e){compared='';sourceChanges=[];$('sourceDiff').replaceChildren();inlineMessage(e.message)}
 };
 $('applyProfile').onclick=()=>{
   if(!compared||compared!==$('profile').value||!$('verify').checked)
-    return alert('Compare versions, review changed bullets, then confirm the source review.');
+    return inlineMessage('Compare versions, review changed bullets, then confirm the source review.');
   try{applyReviewed(JSON.parse(compared),sourceChanges,reviewedSource)}
-  catch(e){alert(e.message)}
+  catch(e){inlineMessage(e.message)}
 };
 function setupGuided(){
   if(!job?.profile)return;
@@ -389,7 +472,7 @@ $('stageSource').onclick=()=>{
     reviewPanel('guidedDiff',job.profile,stagedProfile,guidedReviews);
     loadGuidedRole();
     $('sourceBullet').value=bullet.id;loadGuidedBullet();
-  }catch(e){alert(e.message)}
+  }catch(e){inlineMessage(e.message)}
 };
 $('applyGuided').onclick=()=>{
   try{
@@ -397,7 +480,7 @@ $('applyGuided').onclick=()=>{
       throw Error('Stage the revision and confirm it against your verified master.');
     const changes=FolioSource.changes(job.profile,stagedProfile);
     applyReviewed(stagedProfile,changes,guidedReviews);
-  }catch(e){alert(e.message)}
+  }catch(e){inlineMessage(e.message)}
 };
 $('importJob').onchange=async e=>{
   try{
@@ -407,7 +490,7 @@ $('importJob').onchange=async e=>{
     newPosting(j,null);
     await stageMaster(e.target.files[0]);
 
-  }catch(err){alert(err.message)}
+  }catch(err){inlineMessage(err.message)}
 };
 
 FolioDiagnostics.install();
@@ -485,7 +568,7 @@ async function saveApprovedPackage(){
     if(!current())throw Error('Review changed. Check both files again.');
     const saved=await FolioDrive.savePackage(draft,files,handoff,current);
     if(!current())throw Error('Review changed. Inspect earlier files before continuing.');
-    verifiedManifest=saved.manifest;
+    verifiedManifest={...saved.manifest,handoffFileId:saved.files?.[2]?.id||null};
     if(saved.key===lastDriveRevision){
       $('driveStatus').textContent='Already saved this reviewed revision to '+(saved.folderUrl||'the synced folder')+'.';
     }else{
@@ -505,18 +588,18 @@ async function saveApprovedPackage(){
     if(saved.folderUrl&&draft.tracker){
       try{
         await FolioTracker.record(draft.tracker,saved,current);
-        if(current())$('driveStatus').textContent+=' Verified tracker links for '+draft.jobId+'.';
+        if(current()){job.trackerFilesRecorded=true;$('driveStatus').textContent+=' Verified tracker links for '+draft.jobId+'.';}
       }catch(err){
         $('driveStatus').textContent='Files verified in Drive. Tracker sync incomplete. '+err.message+' Retry Save after checking the tracker.';
       }
     }else if(!saved.folderUrl)$('driveStatus').textContent='Local copies verified. Cloud sync and tracker links unconfirmed.';
     FolioDiagnostics.record('DRIVE_SAVE_OK','ok');
-    report();
+    report();updateAgentStatus();
   }catch(e){
     $('driveStatus').textContent=e.message+
       ' No application was submitted; local PDF/DOCX download remains available.';
     FolioDiagnostics.record('DRIVE_SAVE_FAILED');
-  }finally{driveBusy=false;$('saveDrive').disabled=false;}
+  }finally{driveBusy=false;$('saveDrive').disabled=false;updateAgentStatus();}
 }
 function maybeAutoSave(){
   if($('autoDrive').checked && FolioDrive.enabled() &&

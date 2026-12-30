@@ -19,3 +19,10 @@ header #status{margin-left:0;max-width:240px;white-space:nowrap;overflow:hidden;
 @media(max-width:880px){#version{margin-left:auto}.pdf-preview{height:540px}header #status{max-width:100%}}
 
 #workflow{overflow-wrap:anywhere} #workflow .row{flex-wrap:wrap} #workflow select,#workflow input{max-width:100%;min-width:0} #workflow button{white-space:normal} #flowStatus,#history{white-space:pre-line} #reviewMaster textarea{font:inherit} #health{color:#116352;font-weight:600}
+
+/* Stable, compact agent status and non-blocking confirmations */
+#agentStatus{font:12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-word;max-height:180px;overflow:auto;margin:8px 0 14px}
+#inlineConfirm:not([hidden]){padding:12px 16px;margin:10px 0;background:#f3f7f6;border:1px solid #7aa9a1;border-radius:8px}
+[data-agent-section=setup] #flowStatus{white-space:pre-wrap}
+#postingSummary{color:#426268;font:12px/1.4 'Segoe UI',sans-serif}
+#tailoring textarea{min-height:74px}
