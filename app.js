@@ -59,7 +59,7 @@ function openJob(j){
   status(j.demo?'Fictional example':saved().some(x=>x.id===j.id)?'Saved locally':'Unsaved');
 }
 function fresh(copy){
-  const p=job.demo?null:job.profile;
+  const p=job.demo||job.sourceRef?null:job.profile;
   const j=copy?clone(job):{title:'',employer:'',board:'',url:'',posting:'',profile:p,verified:!!p&&job.verified,selected:p?ids(p):{},date:today(),ratings:[]};
   openJob({...j,id:byId(),demo:false,proceed:false});
 }
@@ -249,23 +249,6 @@ fields.forEach(k=>$(k).oninput=()=>{
   if(k==='posting'){job.ratings=[];job.requirements='';job.questions='';}
   refresh();
 });
-$('proceed').onchange=action(async()=>{
-  if($('proceed').checked&&!job.demo){
-    if(!job.title.trim()||!job.posting.trim()){
-      $('proceed').checked=false;throw Error('Verify the full posting and title first.');
-    }
-    const initial=job;
-    $('proceed').checked=false;
-    if(!job.profile&&readLocal(masterKey))await master();
-    if(initial!==job&&job.id!==initial.id)return;
-    if(!job.verified)throw Error('Review a master first, then confirm Proceed.');
-    const before=revision;
-    await checkSources(job);
-    if(before!==revision)return;
-    $('proceed').checked=true;
-  }
-  job.proceed=$('proceed').checked;refresh();
-});
 $('visual').onchange=()=>{report();if($('visual').checked)maybeAutoSave();};
 $('zoom').onclick=()=>{$('zoom').textContent=$('pages').classList.toggle('large')?'Fit width':'Enlarge'};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));
@@ -297,7 +280,7 @@ $('save').onclick=()=>{
   catch{alert('Storage unavailable. Download a job spec for backup.')}
 };
 const leave=()=> !dirty||confirm('Leave this draft without saving your changes?');
-$('drafts').onchange=()=>{const j=saved().find(j=>j.id===$('drafts').value);if(j&&leave())openJob(j);else list()};
+$('drafts').onchange=()=>{const j=saved().find(j=>j.id===$('drafts').value);if(j&&leave())openJob({...j,proceed:false});else list()};
 $('newJob').onclick=()=>{if(leave())fresh(false)};
 $('duplicate').onclick=()=>{if(leave())fresh(true)};
 $('remove').onclick=()=>{

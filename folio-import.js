@@ -124,7 +124,7 @@
         lastWasBullet=true;continue;
       }
       if(active&&lastWasBullet && active.bullets.length &&
-        !/^(?:PROFESSIONAL EXPERIENCE|EDWARD JOHN FELICIA|Concurrent roles|Page\s+\d)/i.test(line)){
+        !/^(?:PROFESSIONAL EXPERIENCE|Concurrent roles|Page\s+\d)/i.test(line)){
         active.bullets.at(-1).text+=' '+line;
       }else if(active && /^(?:PROFESSIONAL EXPERIENCE|Page\s+\d)/i.test(line)){
         lastWasBullet=false;

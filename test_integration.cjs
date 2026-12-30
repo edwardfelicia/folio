@@ -57,3 +57,27 @@ test('reject wrong folder and recover interrupted cloud save with stable IDs and
   files.get('id1').parents=['wrong'];
   await assert.rejects(D.savePackage(j,out,h),/mismatch/);
 });
+
+test('tracker append is scoped, verified after a lost response, and rejects stale rows',async t=>{
+  const row=['','Buyer','A','','','','Board','','','','','A-1','a|buyer','https://jobs.test/2'];
+  const table=[['Job ID','Revision','PDF','DOCX','Handoff','Posting SHA-256']];
+  let writes=0;
+  global.FolioATS=A;
+  global.FolioDrive={sha:D.sha,metadata:async()=>({version:'1'}),sheets:async(id,path,body)=>{
+    if(path.startsWith('?'))return {sheets:[{properties:{title:'Archive old'}},{properties:{title:'Folio files',sheetId:50502}}]};
+    if(path.startsWith('/values'))return {valueRanges:[[T.headers,row],[T.headers],[['Job ID','URL','Posting','Requirements','Screening questions']],table].map(values=>({values}))};
+    assert.equal(path,':batchUpdate');
+    const [guard,op]=body.requests;
+    assert.equal(guard.addNamedRange.namedRange.name,'Folio_rev');
+    assert.equal(op.appendCells.sheetId,50502);
+    writes++;table.push(op.appendCells.rows[0].values.map(v=>v.userEnteredValue.stringValue));
+    throw Error('lost response');
+  }};
+  t.after(()=>{delete global.FolioDrive;delete global.FolioATS;});
+  const ref={sheet:'fixture',jobId:'A-1',rowHash:await T.fingerprint((await T.read('fixture')).jobs[0])};
+  const saved={key:'rev',files:['pdf','docx','json'].map(webViewLink=>({webViewLink})),manifest:{job:{postingSha256:'digest'}}};
+  await T.record(ref,saved,()=>true);await T.record(ref,saved,()=>true);
+  assert.equal(writes,1);assert.equal(row[0],'');
+  row[1]='Changed';
+  await assert.rejects(T.record(ref,saved,()=>true),/changed/);
+});

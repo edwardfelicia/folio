@@ -6,6 +6,23 @@ function action(work){
     try{await work(event);}catch(err){notifyFlow(err.message);FolioDiagnostics.record('WORKFLOW_FAILED');}
   };
 }
+$('proceed').onchange=action(async()=>{
+  if($('proceed').checked&&!job.demo){
+    if(!job.title.trim()||!job.posting.trim()){
+      $('proceed').checked=false;throw Error('Verify the full posting and title first.');
+    }
+    const initial=job,identity=JSON.stringify(fields.map(k=>job[k]));
+    $('proceed').checked=false;
+    if(!job.profile&&readLocal(masterKey))await master();
+    if(initial.id!==job.id||identity!==JSON.stringify(fields.map(k=>job[k])))return;
+    if(!job.verified)throw Error('Review a master first, then confirm Proceed.');
+    const before=revision;
+    await checkSources(job);
+    if(before!==revision)return;
+    $('proceed').checked=true;
+  }
+  job.proceed=$('proceed').checked;refresh();
+});
 function health(){
   $('health').textContent=(D.isConnected()?'Google connected':D.usingDesktop()?'Local folder only':'Google disconnected')+
     ($('chooseJob').options.length>1?' · Refresh jobs before choosing':' · Tracker not loaded');
@@ -43,6 +60,7 @@ function selectMaster(profile,ref){
 }
 async function stageMaster(file,ref=null){
   const original=job;
+  $('reviewMaster').replaceChildren();
   const text=await FolioImport.textFromFile(file);
   const json=/\.json$/i.test(file.name);
   const input=json?JSON.parse(text):FolioImport.candidateFromText(text);
@@ -50,6 +68,7 @@ async function stageMaster(file,ref=null){
   if(!p.roles?.length)throw Error('No roles detected. Open the prepared JSON or correct the text in Source library.');
   if(original!==job)return;
   const box=$('reviewMaster');box.replaceChildren();
+  if(!job.demo){job.verified=false;job.proceed=false;$('proceed').checked=false;refresh();}
   notifyFlow('Unapproved · '+file.name+(ref?' · Drive revision '+ref.version:'')+
     '\nCompare all fields with the latest confirmed original. Approve each usable bullet. Unchecked bullets stay excluded.');
   if(!json){
@@ -95,7 +114,10 @@ async function stageMaster(file,ref=null){
 }
 async function master(force=false){
   const cached=readLocal(masterKey),before=job;
-  if(!force&&cached&&!cached.ref)return selectMaster(cached.profile,null);
+  if(!force&&cached&&!cached.ref){
+    if(!confirm('This remembered master is local. Have you confirmed it is still the latest verified version?'))throw Error('Choose the current master first.');
+    return selectMaster(cached.profile,null);
+  }
   notifyFlow('Checking Master Resume in Primary Drive…');
   const id=!force&&cached?.ref?.id||await D.pick('master');
   const {file,ref}=await D.readMaster(id);
