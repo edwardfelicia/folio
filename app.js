@@ -533,4 +533,4 @@ $('buildMaster').onclick=()=>{
     FolioDiagnostics.record('MASTER_DRAFT_FAILED');}
 };
 
-fetch('/example.json').then(r=>r.json()).then(p=>{example=p;demo()});
+fetch('./example.json').then(r=>{if(!r.ok)throw Error('Example asset missing');return r.json()}).then(p=>{example=p;demo()});
