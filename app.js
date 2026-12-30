@@ -530,14 +530,17 @@ async function saveApprovedPackage(){
         a.target='_blank';a.rel='noopener noreferrer';
       }else node('span',file.name+' (local folder)',p);
     }
+    let trackerRecorded=true;
     if(saved.folderUrl&&draft.tracker){
       try{
         await FolioTracker.record(draft.tracker,saved,current);
         if(current())$('driveStatus').textContent+=' Verified tracker links for '+draft.jobId+'.';
       }catch(err){
+        trackerRecorded=false;
         $('driveStatus').textContent='Files verified in Drive. Tracker sync incomplete. '+err.message+' Retry Save after checking the tracker.';
       }
     }else if(!saved.folderUrl)$('driveStatus').textContent='Local copies verified. Cloud sync and tracker links unconfirmed.';
+    if(trackerRecorded&&current())$('save').click();
     FolioDiagnostics.record('DRIVE_SAVE_OK','ok');
     report();
   }catch(e){
