@@ -55,7 +55,7 @@
 <div id="sourceDiff" aria-live="polite"></div>
 <button id="applyProfile">Use reviewed version</button></details>
 <details id="guided"><summary>Guided source editor (no JSON needed)</summary>
-<p>Edit one source bullet at a time. Preserve its stable ID, compare old and revised wording, and review every change before using the new version. Your previous job is kept as a separate saved draft. The revised job requires a fresh Gate 1 decision.</p>
+<p>Edit one source bullet at a time. Preserve its stable ID and review wording against your master. A real master revision updates this job in place, retaining unchanged decisions and picks, and requires fresh Gate 1. Job-only headline, summary and skills edits belong in the Tailoring section instead.</p>
 <label>New source version<input id="sourceVersion" placeholder="e.g. Version 2"></label>
 <label>Role<select id="sourceRole"></select></label>
 <label>Bullet ID<select id="sourceBullet"></select></label>
@@ -64,7 +64,7 @@
 <button id="stageSource">Stage this bullet revision</button>
 <div id="guidedDiff" aria-live="polite"></div>
 <label class="check"><input type="checkbox" id="guidedVerify"> I checked the revised version against my master and approved the public wording.</label>
-<button id="applyGuided" class="primary">Use reviewed version in a new draft</button>
+<button id="applyGuided" class="primary">Use reviewed master revision in this job</button>
 </details>
 <details><summary>Private drafts and storage</summary><p>Save stores this job and source in this browser on this computer in plain text. Delete removes the selected saved copy. Use downloaded specs for backup. Imported specs require fresh confirmation.</p>
 <label>Reopen job spec<input type="file" id="importJob" accept=".json"></label><button id="sample">Open fictional example</button></details>
