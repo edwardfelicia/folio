@@ -36,9 +36,10 @@
       const value=line.trim().replace(/^\s*(?:[-*•]|\d+[.)])\s*/,'').trim();
       if(!value)continue;
       const isQual=qualificationHeading.test(value),isOther=nonQualificationHeading.test(value);
+      const genericHeading=/^.{3,70}:$/.test(value)&&!/[.!?]/.test(value.slice(0,-1));
       if(isQual)section='qualification';
-      else if(isOther)section='other';
-      const heading=isQual||isOther||(/^.{3,70}:$/.test(value)&&!/[.!?]/.test(value.slice(0,-1)));
+      else if(isOther||genericHeading)section='other';
+      const heading=isQual||isOther||genericHeading;
       const segments=heading?[value]:value.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
       for(const text of segments){
         const preferred=/\b(preferred|desirable|nice to have|bonus|advantage|ideally)\b/i.test(text);
