@@ -67,7 +67,7 @@
         FolioFast.overrides(job),previous);
       job.selected=fit.selected;
       job.overrides={...FolioFast.overrides(job),
-        priority:Object.entries(fit.selected).flatMap(([,v])=>v)};
+        priority:fit.priority};
       if(fit.dropped.length){
         job.autoOmitted=fit.dropped;
         info('A proposed two-page selection omits '+fit.dropped.length+
