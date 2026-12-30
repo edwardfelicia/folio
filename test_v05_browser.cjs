@@ -54,6 +54,7 @@ async function poll(url){for(let i=0;i<110;i++){try{if((await fetch(url)).ok)ret
   await page.locator('#sync').click();
   await page.waitForFunction(()=>document.querySelector('#chooseJob')?.options.length===3,null,{timeout:30000});
   for(const i of [0,1]){
+    await page.locator('nav [data-page=job]').click();
     await page.locator('#chooseJob').selectOption(String(i));
     assert.ok((await page.locator('#source').innerText()).includes('Synthetic reviewed master v7'));
     await page.locator('#proceed').check();
