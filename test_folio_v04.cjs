@@ -52,11 +52,16 @@ for p in d.paragraphs:
     if p.text.startswith('- '):
         assert p.paragraph_format.first_line_indent.pt < 0
 lo=shutil.which('libreoffice') or shutil.which('soffice')
+if os.environ.get('FOLIO_REQUIRE_LO'):
+    assert lo, 'LibreOffice required for Word page regression'
 if lo:
-    ret=subprocess.run([lo,'-env:UserInstallation=file://'+os.path.join(os.path.dirname(pdf),'lo-profile'),'--headless','--convert-to','pdf','--outdir',os.path.dirname(pdf),docx],capture_output=True,text=True,timeout=120)
+    output=os.path.join(os.path.dirname(pdf),'word_output')
+    os.makedirs(output,exist_ok=True)
+    ret=subprocess.run([lo,'-env:UserInstallation=file://'+os.path.join(os.path.dirname(pdf),'lo-profile'),'--headless','--convert-to','pdf','--outdir',output,docx],capture_output=True,text=True,timeout=120)
     assert ret.returncode==0,ret.stderr
-    rendered=os.path.join(os.path.dirname(pdf),'resume.pdf')
-    assert len(PdfReader(rendered).pages)==2,'Word output needs two pages'
+    rendered=os.path.join(output,'resume.pdf')
+    assert os.path.isfile(rendered),'LibreOffice did not create output PDF'
+    assert len(PdfReader(rendered).pages)==2,'Browser Word output needs two pages'
 `;
     // The DOCX conversion may replace the generated PDF at this path; text checks run first.
     const r=spawnSync('python',['-c',check,pdfPath,docxPath],{encoding:'utf8',timeout:150000});
