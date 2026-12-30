@@ -397,7 +397,10 @@ function applyReviewed(p,changes,reviews){
   }
   job.ratings=(job.ratings||[]).filter(r=>{
     if(!r.evidenceId)return true;
-    if(String(r.evidenceId).startsWith('source/'))return false;
+    if(String(r.evidenceId).startsWith('source/')){
+      const field=String(r.evidenceId).slice(7);
+      return !!old && old[field]===p[field];
+    }
     const [roleId,id]=String(r.evidenceId).split('/');
     const current=p.roles.find(role=>role.id===roleId)?.bullets.find(b=>b.id===id);
     return !!(current?.approved&&previous.get(roleId+'/'+id)?.text===current.text);
