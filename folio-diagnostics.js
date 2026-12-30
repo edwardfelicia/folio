@@ -1,7 +1,7 @@
 'use strict';
 /* Client-only, content-free diagnostics. No telemetry leaves this browser. */
 (function(host){
-  const VERSION='0.5.0';
+  const VERSION='0.5.1';
   const BUILD='2026-12-30';
   const events=[];
   function record(code,status='error'){
