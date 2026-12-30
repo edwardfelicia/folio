@@ -121,6 +121,7 @@ function ready(){return job.demo || (job.proceed && job.verified && job.title?.t
 function refresh(){
   recoverCopy();verifiedManifest=null;
   lastDriveRevision='';$('driveFiles').replaceChildren();
+  job.trackerFilesRecorded=false;
   status('Unsaved');
   warnDuplicates();
   $('tag').textContent=job.demo?'Fictional example':job.proceed?'Gate 1 confirmed':'Awaiting Gate 1';
@@ -564,7 +565,7 @@ async function saveApprovedPackage(){
     if(!current())throw Error('Review changed. Check both files again.');
     const saved=await FolioDrive.savePackage(draft,files,handoff,current);
     if(!current())throw Error('Review changed. Inspect earlier files before continuing.');
-    verifiedManifest=saved.manifest;
+    verifiedManifest={...saved.manifest,handoffFileId:saved.files?.[2]?.id||null};
     if(saved.key===lastDriveRevision){
       $('driveStatus').textContent='Already saved this reviewed revision to '+(saved.folderUrl||'the synced folder')+'.';
     }else{
@@ -584,18 +585,18 @@ async function saveApprovedPackage(){
     if(saved.folderUrl&&draft.tracker){
       try{
         await FolioTracker.record(draft.tracker,saved,current);
-        if(current())$('driveStatus').textContent+=' Verified tracker links for '+draft.jobId+'.';
+        if(current()){job.trackerFilesRecorded=true;$('driveStatus').textContent+=' Verified tracker links for '+draft.jobId+'.';}
       }catch(err){
         $('driveStatus').textContent='Files verified in Drive. Tracker sync incomplete. '+err.message+' Retry Save after checking the tracker.';
       }
     }else if(!saved.folderUrl)$('driveStatus').textContent='Local copies verified. Cloud sync and tracker links unconfirmed.';
     FolioDiagnostics.record('DRIVE_SAVE_OK','ok');
-    report();
+    report();updateAgentStatus();
   }catch(e){
     $('driveStatus').textContent=e.message+
       ' No application was submitted; local PDF/DOCX download remains available.';
     FolioDiagnostics.record('DRIVE_SAVE_FAILED');
-  }finally{driveBusy=false;$('saveDrive').disabled=false;}
+  }finally{driveBusy=false;$('saveDrive').disabled=false;updateAgentStatus();}
 }
 function maybeAutoSave(){
   if($('autoDrive').checked && FolioDrive.enabled() &&
