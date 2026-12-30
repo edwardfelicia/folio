@@ -82,7 +82,7 @@
       if(unadorned){
         if(companyHeading){
           const parts=companyHeading.split('|').map(clean);
-          if(/\b(?:Contract|Part-time|Full-time)$/i.test(parts.at(-1)) && parts.length===2){
+          if(/^(?:Contract|Part-time|Full-time)$/i.test(parts.at(-1)) && parts.length===2){
             company=parts[0];companyDate=[unadorned[1],unadorned[2]];role=null;
           }else {
             company=parts[0];
