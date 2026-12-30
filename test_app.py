@@ -25,6 +25,24 @@ class Checks(unittest.TestCase):
         self.assertNotIn('SAP administration',out['text'])
         self.assertNotIn('Replaced manual',out['text'])
 
+
+    def test_wrapped_bullet_uses_text_aligned_hanging_indent(self):
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        blocks = [block for page in layout(self.profile, self.selection) for block in page]
+        wrapped = []
+        for block in blocks:
+            for i, line in enumerate(block[:-1]):
+                following = block[i + 1]
+                if line[0].startswith('- ') and following[3] > line[3]:
+                    wrapped.append((line, following))
+        self.assertTrue(wrapped, 'Sample needs at least one wrapped bullet for regression')
+        for first, continuation in wrapped:
+            self.assertAlmostEqual(continuation[3],
+                                   first[3] + stringWidth('- ', first[1], first[2]),
+                                   places=3)
+            self.assertFalse(continuation[0].startswith('- '),
+                             'Only first line gets the bullet marker')
+
     def test_no_approval(self):
         self.job['demo'] = False
         with self.assertRaises(ValueError):
