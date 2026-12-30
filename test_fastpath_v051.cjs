@@ -124,7 +124,7 @@ test('all 22 evidence bullets survive PDF and Word round-trip and Word is two pa
   try{
     fs.writeFileSync(path.join(folder,'full.pdf'),Buffer.from(result.pdf,'base64'));
     fs.writeFileSync(path.join(folder,'full.docx'),Buffer.from(result.docx,'base64'));
-    const script=String.raw\`from pypdf import PdfReader
+    const script=String.raw`from pypdf import PdfReader
 from docx import Document
 from pathlib import Path
 import sys,os,subprocess,shutil
@@ -147,7 +147,7 @@ if lo:
       capture_output=True,text=True,timeout=90)
     assert r.returncode==0,r.stderr
     assert len(PdfReader(str(out/'full.pdf')).pages)==2,'DOCX not 2 pages in LibreOffice'
-\`;
+`;
     const r=spawnSync('python',['-c',script,folder],{encoding:'utf8',timeout:160000});
     assert.equal(r.status,0,(r.stderr||'')+(r.stdout||''));
   }finally{fs.rmSync(folder,{recursive:true,force:true});}
