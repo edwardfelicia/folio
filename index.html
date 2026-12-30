@@ -1,19 +1,48 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Folio | Résumé builder</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script defer src="source-review.js"></script><script defer src="ats-review.js"></script><script defer src="folio-browser-renderer.js"></script><script defer src="folio-drive.js"></script><script defer src="folio-import.js"></script><script defer src="folio-diagnostics.js"></script><script defer src="app.js"></script></head>
-<body><header><strong><i>F</i> Folio</strong><span>Résumé builder</span><small id="version" title="Screenshot-friendly app version">v0.4.0</small><small id="status" role="status"></small><button id="save">Save draft</button><button id="download" class="primary" disabled>Download PDF ↓</button><button id="downloadDocx" disabled>Download DOCX ↓</button></header>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script defer src="source-review.js"></script><script defer src="ats-review.js"></script><script defer src="folio-browser-renderer.js"></script><script defer src="folio-drive.js"></script><script defer src="folio-import.js"></script><script defer src="folio-diagnostics.js"></script><script defer src="folio-tracker.js"></script><script defer src="app.js"></script><script defer src="folio-workflow.js"></script></head>
+<body><header><strong><i>F</i> Folio</strong><span>Résumé builder</span><small id="version" title="Screenshot-friendly app version">v0.5.0</small><small id="status" role="status"></small><button id="save">Save draft</button><button id="download" class="primary" disabled>Download PDF ↓</button><button id="downloadDocx" disabled>Download DOCX ↓</button></header>
 <main><article>
 <div class="row"><select id="drafts" aria-label="Saved drafts"></select><button id="newJob">+ New job</button><button id="duplicate">Duplicate</button><button id="remove">Delete</button></div>
 <div id="tag"></div><h1 id="name"></h1><p id="source"></p><p id="duplicateNotice" role="status" aria-live="polite"></p>
 <nav><button data-page="job">Posting</button><button data-page="facts">Evidence</button><button data-page="review">Review</button></nav>
 <section id="job">
+<div class="entry" id="workflow">
+<h2>Prepare an application</h2>
+<p id="health" role="status">Google disconnected · Local drafts available</p>
+<details id="driveSettings"><summary>Set up Google Drive and Sheets</summary>
+<p>Only after Gate 1, verified source, requirement review and visual confirmation. Saves PDF, DOCX and a private application handoff. Gate 2 remains pending; Folio never submits an application.</p>
+<p><a href="https://drive.google.com/drive/folders/16jqZSE0HfeDCG4tTGlYsCekPaw_XG67-" target="_blank" rel="noopener noreferrer">Destination: EJ Resume (Google Drive)</a></p><p>Sign in using the personal Google account that owns EJ Resume, not a work account. EJ Resume and the tracker have an existing work-account editor. Files inherit folder access. Check sharing before saving.</p>
+<label>Google OAuth web client ID (public ID, not a secret)<input id="googleClientId" autocomplete="off" placeholder="123456789-abc.apps.googleusercontent.com"></label>
+<div class="row"><button id="connectDrive">Connect Google Drive</button><button id="disconnectDrive">Disconnect</button><button id="chooseLocalDrive">Choose synced Drive folder on this computer</button></div>
+<details id="driveAdvanced"><summary>One-time Google Drive folder permission setup</summary>
+<p>Use a Google Cloud Web Application OAuth client authorized for https://edwardfelicia.github.io. Restrict the browser API key to this origin and enable Google Picker, Sheets and Drive. Enter public client identifiers only, NEVER a client secret. Connect Google, then select the exact EJ Resume folder once in Google Picker.</p>
+<label>Google Picker browser API key<input id="googleApiKey" autocomplete="off" placeholder="Restricted browser API key"></label>
+<label>Google Cloud project number<input id="googleAppId" autocomplete="off" placeholder="Project number (digits only)"></label>
+<button id="authorizeFolder">Choose EJ Resume in Google Picker</button>
+<p><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud credentials setup</a></p>
+</details>
+<p role="status" id="setupStatus"></p><button id="rememberSetup">Save setup on this browser</button></details>
+<div class="row"><button id="sync">Load tracker jobs</button><button id="pickTracker">Choose tracker</button></div>
+<label>Open jobs<select id="chooseJob"><option value="">Refresh to choose a job</option></select></label>
+<p id="history"></p>
+<details><summary>Offline job and recovery</summary>
+<label>Import job JSON (title, employer, url, posting, optional jobId, requirements and questions)<input type="file" id="intakeFile" accept=".json"></label>
+<button id="exportJob">Export job JSON</button>
+<label class="check"><input type="checkbox" id="recoverOn">Keep a recovery copy in plain text on this personal browser</label>
+<button id="recover">Recover draft</button> <button id="forget">Clear recovery and remembered master</button>
+</details>
+<div class="row"><button class="primary" id="loadMaster">Load My Master Résumé</button><button id="pickMaster">Choose another master</button></div>
+<label>Or open a private master file<input type="file" id="localMaster" accept=".json,.pdf,.docx"></label>
+<p role="status" id="flowStatus"></p><div id="reviewMaster"></div>
+</div>
 <div class="grid"><label>Job title<input id="title"></label><label>Employer (optional)<input id="employer"></label><label>Board<input id="board"></label><label>Application date<input type="date" id="date"></label></div>
 <label>Posting URL<input id="url" type="url"></label>
 <label>Full posting<textarea id="posting" rows="7" placeholder="Paste the job description and requirements"></textarea></label>
-<label class="check"><input type="checkbox" id="proceed">I chose Proceed at Gate 1 for this exact posting.</label>
+<label class="check"><input type="checkbox" id="proceed">Gate 1 · I chose Proceed for this exact posting after checking eligibility, remote location, pay, qualifications, exclusions and duplicate history. Watch or Skip means leave this unchecked.</label>
 <button id="analyze" class="primary">Review evidence →</button>
 <details id="library"><summary>Source library</summary>
-<p>Use a copy of the sample JSON as a template. Replace every fictional field with verified public wording. Use a new version for each revision. Mark each eligible bullet approved. Keep files outside this repository.</p>
+<p>Advanced JSON tools. For guided review use Load My Master Résumé above. Replace every fictional field with verified public wording. Use a new version for each revision. Mark each eligible bullet approved. Keep files outside this repository.</p>
 <button id="template">Get template</button> <button id="editSource">Edit current JSON</button>
 <label>Import source JSON<input id="importSource" type="file" accept=".json"></label><details id="masterImport"><summary>Import master PDF, DOCX or TXT for human review</summary>
 <p>Text is extracted in this browser. An open-source PDF or Word parser is loaded from a pinned CDN only when you import that format. No résumé is sent to an AI provider. This import never automatically approves career facts.</p>
@@ -42,19 +71,8 @@
 </section>
 <section id="facts" hidden><p>Compare posting lines with the source. Shared words suggest possible matches. Verify the meaning yourself.</p><div id="matches"></div>
 <div class="entry"><h2>Screening audit</h2><p>Evidence candidates do not equal verified qualifications. Confirm each requirement below. Mandatory gaps and missing facts remain visible. Only reviewed requirements count toward the 50% rule.</p><pre id="atsSummary" aria-live="polite"></pre></div><h2>Selected experience</h2><button id="sort">Prioritize matching bullets</button><div id="roles"></div><button data-page="review" class="primary">Check export →</button></section>
-<section id="review" hidden><h2>Application handoff</h2><p>Review both pages, career claims and the employer's requested file type. PDF and DOCX are for employers; the handoff stays private.</p><label class="check"><input type="checkbox" id="visual">I checked both pages for layout, accuracy and privacy.</label><pre id="report"></pre><pre id="atsWarnings"></pre>
-<div class="row"><button id="copy">Copy report</button><button id="notes">Save report</button><button id="spec">Save job spec</button><button id="handoff">Export application handoff JSON</button></div><details id="driveSettings" open><summary>Automatic saving to EJ Resume on Google Drive</summary>
-<p>Only after Gate 1, verified source, requirement review and visual confirmation. Saves PDF, DOCX and a private application handoff. Gate 2 remains pending; Folio never submits an application.</p>
-<p><a href="https://drive.google.com/drive/folders/16jqZSE0HfeDCG4tTGlYsCekPaw_XG67-" target="_blank" rel="noopener noreferrer">Destination: EJ Resume (Google Drive)</a></p><p>Sign in using the personal Google account that owns EJ Resume, not a work account. New files inherit the folder's existing sharing permissions.</p>
-<label>Google OAuth web client ID (public ID, not a secret)<input id="googleClientId" autocomplete="off" placeholder="123456789-abc.apps.googleusercontent.com"></label>
-<div class="row"><button id="connectDrive">Connect Google Drive</button><button id="disconnectDrive">Disconnect</button><button id="chooseLocalDrive">Choose synced Drive folder on this computer</button></div>
-<details id="driveAdvanced"><summary>One-time Google Drive folder permission setup</summary>
-<p>Use a Google Cloud Web Application OAuth client authorized for https://edwardfelicia.github.io and http://127.0.0.1:8746. Restrict the browser API key to these origins and enable Google Picker. Enter public client identifiers only, NEVER a client secret. Connect Google, then select the exact EJ Resume folder once in Google Picker.</p>
-<label>Google Picker browser API key<input id="googleApiKey" autocomplete="off" placeholder="Restricted browser API key"></label>
-<label>Google Cloud project number<input id="googleAppId" autocomplete="off" placeholder="Project number (digits only)"></label>
-<button id="authorizeFolder">Choose EJ Resume in Google Picker</button>
-<p><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud credentials setup</a></p>
-</details>
+<section id="review" hidden><h2>Application handoff</h2><button id="proof">Download Word proof for inspection</button><p>Gate 2 · Send / Edit / Stop remains pending in the operation.</p><p>Review both pages, career claims and the employer's requested file type. PDF and DOCX are for employers; the handoff stays private.</p><label class="check"><input type="checkbox" id="visual">I checked both PDF and Word pages, wording, privacy and destination sharing. I approve these files for saving.</label><pre id="report"></pre><pre id="atsWarnings"></pre>
+<div class="row"><button id="copy">Copy report</button><button id="notes">Save report</button><button id="spec">Save job spec</button><button id="handoff">Export application handoff JSON</button></div><details open><summary>Save reviewed package</summary>
 <label class="check"><input type="checkbox" id="autoDrive" checked>Auto-save approved exports after I confirm both pages</label>
 <button id="saveDrive" class="primary">Save approved package to EJ Resume now</button>
 <pre id="driveStatus" role="status" aria-live="polite">Connect Google once, or choose the synced EJ Resume folder on this computer. A Google OAuth Web Client ID and one-time folder access may be required.</pre>
