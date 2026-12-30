@@ -98,7 +98,7 @@
   const getHint=()=>{try{return localStorage.getItem(hintKey)||'';}catch{return '';}};
   function setHint(value){
     const hint=String(value||'').trim();
-    check(!hint||/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(hint),'Enter a valid Google email hint or leave it blank.');
+    check(!hint||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hint),'Enter a valid Google email hint or leave it blank.');
     try{localStorage.setItem(hintKey,hint);}catch{}
     return hint;
   }
