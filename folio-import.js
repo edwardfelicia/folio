@@ -76,8 +76,8 @@
     const cleanLines=lines.filter(line=>!
       /^(?:Edward John Felicia\s*\|\s*Resume\s+\d+\s*\/\s*\d+|PROFESSIONAL EXPERIENCE\s*\(CONTINUED\)|https?:\/\/|mailto:)/i.test(line));
     const findHeading=s=>new RegExp('^'+s+'(?:\\s*\\(CONTINUED\\))?$','i');
-    const start=cleanLines.findIndex(s=>/^PROFESSIONAL EXPERIENCE$/i.test(s));
-    const stop=cleanLines.findIndex((s,i)=>i>start&&/^(SELECTED WORK|SKILLS AND TOOLS|EDUCATION)/i.test(s));
+    const start=cleanLines.findIndex(s=>/^(?:PROFESSIONAL )?EXPERIENCE$/i.test(s));
+    const stop=cleanLines.findIndex((s,i)=>i>start&&/^(SELECTED WORK|SKILLS(?: AND TOOLS)?|CERTIFICATIONS|EDUCATION)/i.test(s));
     const body=start>=0?cleanLines.slice(start+1,stop>start?stop:undefined):[];
     const warnings=[];
     if(start<0)warnings.push('Professional Experience heading not detected; use the prepared master JSON.');
@@ -93,8 +93,8 @@
       if(b<a)b=cleanLines.length;
       return cleanLines.slice(a+1,b).join(' ').trim();
     };
-    const summary=segment(/^SUMMARY$/i,/^PROFESSIONAL EXPERIENCE(?:\s*\(CONTINUED\))?$/i);
-    const skills=segment(/^SKILLS AND TOOLS$/i,/^(?:EDUCATION AND|EDUCATION$)/i);
+    const summary=segment(/^SUMMARY$/i,/^(?:PROFESSIONAL )?EXPERIENCE(?:\s*\(CONTINUED\))?$/i);
+    const skills=segment(/^SKILLS(?: AND TOOLS)?$/i,/^(?:CERTIFICATIONS|EDUCATION)/i);
     const education=segment(/^EDUCATION(?: AND (?:COMPLETED TRAINING|PROFESSIONAL CREDENTIALS))?$/i,/^SELECTED WORK$/i);
     const sectionEducation=education||'';
     const certMatch=sectionEducation.match(/(?:Career Essentials|Fundamentals of Predictive|Atlassian Agile|Scrum Foundation|Remote Work Professional|ClickUp Novice)[\s\S]*/i);
@@ -129,6 +129,13 @@
           text:line,approved:false});
         else warnings.push('Unassigned bullet near '+line.slice(0,40));
         newBullet=false;
+        continue;
+      }
+      const nextLine=body[i+1]||'';
+      // Folio-generated PDFs use a standalone company name followed by
+      // title | start - end. Do not append that company to the previous bullet.
+      if(!/^(?:•|[-*])\s*/.test(line)&&inline.test(nextLine)){
+        parent=line.split('|')[0].trim();parentHeader=line;active=null;
         continue;
       }
       const inlined=line.match(inline),dated=line.match(dateOnly);
