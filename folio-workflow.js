@@ -171,14 +171,17 @@ function newPosting(record,tracker){
   notifyFlow(p?'Reviewed master reused from this browser. Verify posting and Gate 1.':
     'Load My Master once and approve the source, then Run job.');
 }
-async function loadJobs(force){
+async function loadJobs(force,passive=false){
   let sheet=!force&&readLocal(sheetKey)||D.selectedId('tracker');
-  if(!sheet||force)sheet=await D.pick('tracker',!!force);
+  if(!sheet||force){
+    if(passive)return;
+    sheet=await D.pick('tracker',!!force);
+  }
   notifyFlow('Checking Jobs, archives and Folio records…');
   let data;
   try{data=await T.read(sheet);}
   catch(e){
-    if(e.status!==403&&e.status!==404)throw e;
+    if(e.status!==403&&e.status!==404||passive)throw e;
     notifyFlow('Tracker permission expired. Choose the existing tracker again once.');
     sheet=await D.pick('tracker',true);data=await T.read(sheet);
   }
