@@ -1,0 +1,102 @@
+'use strict';
+(function (host) {
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const stop = new Set('the and with this that your our are for from have will should must required preferred minimum qualification qualifications experience work years year role job position ability including plus using use able strong excellent good knowledge understanding candidate team teams all about into their per via who when where how what as an in or of to at on by a is be it'.split(' '));
+  function words(text) {
+    return [...new Set((String(text||'').toLowerCase().match(/[a-z0-9]+(?:[.+#-][a-z0-9]+)*/g)||[])
+      .filter(w=>w.length>2&&!stop.has(w)))];
+  }
+  function normalize(text) { return String(text||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim(); }
+  function jobKey(employer,title) {
+    const cleanCompany=normalize(employer).replace(/\b(the|inc|llc|ltd|pty)\b/g,'').replace(/\s+/g,' ').trim()||'unnamed';
+    const rawTitle=String(title||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ');
+    const cleanRole=normalize(rawTitle)
+      .replace(/\b(remote|philippines|part time|full time|parttime|fulltime|usd|php|hour|hours|hourly|hr|month|monthly|salary|pay|rate)\b/g,' ')
+      .replace(/\b\d+(?:k)?\b/g,' ')
+      .replace(/\s+/g,' ').trim();
+    return cleanCompany+'|'+cleanRole;
+  }
+  function digest(text) {
+    // Local deterministic non-cryptographic fingerprint to detect stale posting text; not authentication.
+    let h=2166136261;
+    for (const c of String(text||'')) {h^=c.charCodeAt(0);h=Math.imul(h,16777619);}
+    return (h>>>0).toString(16).padStart(8,'0');
+  }
+  function classify(line) {
+    if (/\b(apply|submit|send|email|attach|subject line|cover letter|application form|loom|video introduction)\b/i.test(line))return 'Instruction';
+    if (/\b(preferred|desirable|nice to have|bonus|plus|advantage|ideally)\b/i.test(line))return 'Preference';
+    return 'Requirement';
+  }
+  function requirements(posting) {
+    return String(posting||'').split(/\n+|(?<=[.!?])\s+/).map(s=>s.replace(/^\s*[-*•]\s*/,'').trim()).filter(Boolean).map((text,i)=>({id:'req-'+(i+1),text,kind:classify(text),mandatory:/\b(must|required|minimum|mandatory|essential|at least)\b/i.test(text)}));
+  }
+  function evidencePool(profile) {
+    const pool=[];
+    if(!profile || !Array.isArray(profile.roles))return pool;
+    for(const field of ['headline','summary','skills','certifications','education']) {
+      if(profile[field]) pool.push({id:'source/'+field,text:profile[field],approved:true});
+    }
+    for(const role of profile.roles)for(const bullet of role.bullets||[]) {
+      if(bullet.approved===true)pool.push({id:role.id+'/'+bullet.id,text:bullet.text,approved:true});
+    }
+    return pool;
+  }
+  function mapRequirements(posting, profile, decisions=[]) {
+    const pool=evidencePool(profile);
+    const overrides = new Map(decisions.map((r,i)=>[r?.id||'req-'+(i+1),r]));
+    return requirements(posting).map((r,i)=>{
+      const tokens=words(r.text);
+      const candidates=pool.map(e=>{
+        const overlap=tokens.filter(w=>words(e.text).includes(w));
+        return {...e,overlap};
+      }).sort((a,b)=>b.overlap.length-a.overlap.length);
+      const best=candidates[0]||null;
+      const prior=overrides.get(r.id)||{};
+      const candidate=best?.overlap.length?best.id:null;
+      const evidenceId=pool.some(e=>e.id===prior.evidenceId)?prior.evidenceId:candidate;
+      const decision=['Supported','Partial','Unverified','Missing'].includes(prior.state)?prior.state:'Unverified';
+      const kind=['Requirement','Preference','Instruction'].includes(prior.kind)?prior.kind:r.kind;
+      return {...r,kind,state:decision,evidenceId,candidateId:candidate,
+        candidateTerms:best?.overlap||[],reviewed:prior.reviewed===true&&decision!=='Unverified',
+        reviewerNote:String(prior.reviewerNote||'')};
+    });
+  }
+  function coverage(mapped) {
+    const relevant=mapped.filter(r=>r.kind==='Requirement');
+    const score=relevant.reduce((n,r)=>n+(r.reviewed?(r.state==='Supported'?1:r.state==='Partial'?.5:0):0),0);
+    return {earned:score,total:relevant.length,percent:relevant.length?Math.round(score*1000/relevant.length)/10:null,
+      unknown:relevant.filter(r=>!r.reviewed||r.state==='Unverified').length,
+      mandatoryGaps:relevant.filter(r=>r.mandatory&&(!r.reviewed||!['Supported','Partial'].includes(r.state))).map(r=>r.id)};
+  }
+  function atsSourceChecks(profile) {
+    const issues=[];
+    if(!profile)return [{code:'SOURCE',severity:'block',detail:'Reviewed source required.'}];
+    if(!/\S+@\S+\.\S+/.test(profile.contact||'')) issues.push({code:'EMAIL',severity:'block',detail:'Contact must contain a verified email.'});
+    for(const role of profile.roles||[]) {
+      for(const key of ['start','end']){
+        const date=role[key];
+        if(key==='end'&&date==='Present')continue;
+        if(!/^[A-Z][a-z]{2} \d{4}$/.test(date||''))issues.push({code:'DATE',severity:'block',detail:role.id+': '+key+' must use Mon YYYY.'});
+      }
+    }
+    if(/[\u2014]/.test(JSON.stringify(profile))) issues.push({code:'DASH',severity:'block',detail:'Remove em dashes.'});
+    if(/(?:\+?\d[\s().-]*){9,}/.test(profile.contact||'')) issues.push({code:'PHONE',severity:'block',detail:'Phone number must not appear in public contact.'});
+    return issues;
+  }
+  function handoff(job, files, checks, decisions) {
+    const matches=mapRequirements(job.posting,job.profile,decisions);
+    const summary=coverage(matches);
+    return {schema:'folio.application-handoff.v1',generatedAt:new Date().toISOString(),
+      job:{title:job.title,employer:job.employer||'',key:jobKey(job.employer,job.title),
+        url:job.url||'',date:job.date||'',postingDigest:digest(job.posting)},
+      approval:{gate1:job.proceed===true,gate2:'PENDING',submission:'NOT_SENT'},
+      source:{version:job.profile?.version||'',selected:copy(job.selected||{}),verified:job.verified===true},
+      requirements:matches,coverage:summary,
+      exports:{pdf:files?.pdf||null,docx:files?.docx||null},
+      ats:{checks:checks||[],parserVerification:'pending external ATS validation'},
+      privacy:'Local application planning record. Do not post publicly or submit automatically.'};
+  }
+  const api={words,normalize,jobKey,digest,classify,requirements,evidencePool,mapRequirements,coverage,atsSourceChecks,handoff};
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  if(host)host.FolioATS=api;
+})(typeof window!=='undefined'?window:null);
