@@ -187,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',kind+'; charset=utf-8')
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' https://www.googleapis.com https://accounts.google.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; img-src data: blob:; frame-src 'self' blob: https://accounts.google.com https://content.googleapis.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://content.googleapis.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; img-src data: blob:; frame-src 'self' blob: https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)
 
