@@ -29,6 +29,7 @@ async function poll(url){
   await page.locator('#visual').check();
   assert.equal(await page.locator('#download').isDisabled(),false);
   assert.equal(await page.locator('#downloadDocx').isDisabled(),false);
+  const exports={};
   for(const [control,end,magic] of [
     ['download','.pdf','%PDF-'],['downloadDocx','.docx','PK']]){
     const ready=page.waitForEvent('download');
@@ -38,6 +39,7 @@ async function poll(url){
     const file=path.join(os.tmpdir(),'folio-static-'+Date.now()+end);
     await dl.saveAs(file);
     const binary=fs.readFileSync(file);fs.unlinkSync(file);
+    exports[end]=binary;
     assert.ok(binary.subarray(0,5).toString().startsWith(magic));
   }
   await page.locator('#connectDrive').click();
@@ -64,6 +66,15 @@ Mechanical Engineering, Example University.
   });
   await page.locator('#masterExtract').waitFor({state:'visible'});
   assert.ok((await page.locator('#masterExtract').inputValue()).includes('Harbor Paper'));
+  for(const [extension,mime] of [['.pdf','application/pdf'],['.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document']]){
+    await page.locator('#masterExtract').fill('');
+    await page.locator('#masterFile').setInputFiles({name:'fictional-master'+extension,mimeType:mime,buffer:exports[extension]});
+    try{
+      await page.waitForFunction(()=>document.querySelector('#masterExtract')?.value.includes('Aster Workshop'),null,{timeout:35000});
+    }catch{
+      throw Error(extension+' import failed: '+await page.locator('#importWarnings').innerText());
+    }
+  }
   await page.locator('#buildMaster').click();
   const generated=JSON.parse(await page.locator('#profile').inputValue());
   assert.ok(generated.roles.length>=1);
