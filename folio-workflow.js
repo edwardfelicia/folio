@@ -72,7 +72,10 @@ function selectMaster(profile,ref){
   }
   const retained=masterChanged?(job.ratings||[]).filter(decision=>{
     if(!decision.evidenceId)return true;
-    if(String(decision.evidenceId).startsWith('source/'))return false;
+    if(String(decision.evidenceId).startsWith('source/')){
+      const field=String(decision.evidenceId).slice(7);
+      return !!prior && typeof profile[field]==='string' && prior[field]===profile[field];
+    }
     const [roleId,bulletId]=String(decision.evidenceId).split('/');
     const bullet=profile.roles.find(r=>r.id===roleId)?.bullets.find(b=>b.id===bulletId);
     return bullet?.approved && priorBullets.get(roleId+'/'+bulletId)?.text===bullet.text;
