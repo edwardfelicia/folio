@@ -328,23 +328,27 @@ $('copy').onclick=async()=>{if(output){await navigator.clipboard.writeText($('re
 $('notes').onclick=()=>{if(output)download(job.id+'.txt',$('report').textContent)};
 $('spec').onclick=()=>jsonFile(job.id+'.json',{...job,proceed:false,verified:false});
 $('handoff').onclick=()=>{
-  if(!output||!ready())return alert('Complete Gate 1, review the source and produce the preview before exporting.');
+  if(!output||!ready())return inlineMessage('Complete Gate 1, source review and preview first.');
   const result=verifiedManifest||FolioATS.handoff(job,{pdf:output.filename,docx:output.docx_filename||null},FolioATS.atsSourceChecks(job.profile),job.ratings);
   jsonFile('Folio_handoff_'+FolioATS.digest(job.title+'|'+job.employer+'|'+job.posting)+'.json',result);
 };
 $('template').onclick=()=>jsonFile('example.json',example);
 $('save').onclick=()=>{
   try{localStorage.setItem(key,JSON.stringify([job,...saved().filter(j=>j.id!==job.id)]));list();status('Saved locally')}
-  catch{alert('Storage unavailable. Download a job spec for backup.')}
+  catch{inlineMessage('Storage unavailable. Download a private job spec backup.')}
 };
-const leave=()=> !dirty||confirm('Leave this draft without saving your changes?');
+const leave=()=>{
+  if(!dirty||job?.demo)return true;
+  try{localStorage.setItem(key,JSON.stringify([job,...saved().filter(j=>j.id!==job.id)]));return true;}
+  catch{inlineMessage('Save a job-spec backup before changing drafts.');return false;}
+};
 $('drafts').onchange=()=>{const j=saved().find(j=>j.id===$('drafts').value);if(j&&leave())openJob({...j,proceed:false});else list()};
 $('newJob').onclick=()=>{if(leave())fresh(false)};
 $('duplicate').onclick=()=>{if(leave())fresh(true)};
 $('remove').onclick=()=>{
-  if(confirm('Remove this draft and its local saved copy?')){
+  queueConfirm('Delete this local job draft? Drive files and the master résumé remain unchanged.',()=>{
     localStorage.setItem(key,JSON.stringify(saved().filter(j=>j.id!==job.id)));demo();
-  }
+  });
 };
 $('sample').onclick=()=>{if(leave())demo()};
 $('editSource').onclick=()=>{$('profile').value=JSON.stringify(job.profile||example,null,2);$('profile').oninput()};
@@ -370,20 +374,37 @@ function reviewPanel(target, before, after, reviews){
   }
   return changes;
 }
-function applyReviewed(p, changes, reviews){
+function applyReviewed(p,changes,reviews){
   validate(p);
   if(p.version===job.profile?.version && changes.length)
-    throw Error('Give a revised source a new version before applying.');
-  if(!changes.length)throw Error('No source revision to apply.');
+    throw Error('Give a real master revision a new version.');
+  if(!changes.length)throw Error('No master source changes to apply.');
   FolioSource.requireReviewed(changes,reviews);
   if(JSON.stringify(p)===JSON.stringify(example)||p.contact?.includes('example.org'))
     throw Error('Replace the fictional source before personal use.');
-  if(!confirm('Archive this job version and use the reviewed source in a new draft? The new draft requires a fresh Proceed.'))return;
-  const fork=FolioSource.forkDraft(job,saved(),p,byId);
-  localStorage.setItem(key,JSON.stringify(fork.saved));
-  delete fork.next.sourceRef;
-  openJob(fork.next);
-  status('New unsaved draft / Gate 1 required');
+  const old=job.profile;
+  const previous=new Map((old?.roles||[]).flatMap(r=>r.bullets.map(b=>[r.id+'/'+b.id,b])));
+  const selected={};
+  for(const role of p.roles){
+    const original=(job.selected||{})[role.id]||[];
+    selected[role.id]=original.filter(id=>{
+      const now=role.bullets.find(b=>b.id===id),prior=previous.get(role.id+'/'+id);
+      return now?.approved===true&&prior?.text===now.text;
+    });
+    if(!selected[role.id].length)
+      selected[role.id]=role.bullets.filter(b=>b.approved===true).map(b=>b.id);
+  }
+  job.ratings=(job.ratings||[]).filter(r=>{
+    if(!r.evidenceId)return true;
+    if(String(r.evidenceId).startsWith('source/'))return false;
+    const [roleId,id]=String(r.evidenceId).split('/');
+    const current=p.roles.find(role=>role.id===roleId)?.bullets.find(b=>b.id===id);
+    return !!(current?.approved&&previous.get(roleId+'/'+id)?.text===current.text);
+  });
+  job.profile=clone(p);job.selected=selected;job.proceed=false;job.verified=true;
+  job.sourceRef=null;$('proceed').checked=false;
+  setupGuided();refresh();
+  inlineMessage('Master updated in this job. Gate 1 needs reconfirmation; unchanged evidence and picks were retained. No archive was created.');
 }
 $('diff').onclick=()=>{
   try{
@@ -394,13 +415,13 @@ $('diff').onclick=()=>{
     sourceChanges=reviewPanel('sourceDiff',job.profile,p,reviewedSource);
     compared=$('profile').value;
     $('changes').textContent=sourceChanges.length?'Compare each change above, then confirm review.':'No differences.';
-  }catch(e){compared='';sourceChanges=[];$('sourceDiff').replaceChildren();alert(e.message)}
+  }catch(e){compared='';sourceChanges=[];$('sourceDiff').replaceChildren();inlineMessage(e.message)}
 };
 $('applyProfile').onclick=()=>{
   if(!compared||compared!==$('profile').value||!$('verify').checked)
-    return alert('Compare versions, review changed bullets, then confirm the source review.');
+    return inlineMessage('Compare versions, review changed bullets, then confirm the source review.');
   try{applyReviewed(JSON.parse(compared),sourceChanges,reviewedSource)}
-  catch(e){alert(e.message)}
+  catch(e){inlineMessage(e.message)}
 };
 function setupGuided(){
   if(!job?.profile)return;
@@ -447,7 +468,7 @@ $('stageSource').onclick=()=>{
     reviewPanel('guidedDiff',job.profile,stagedProfile,guidedReviews);
     loadGuidedRole();
     $('sourceBullet').value=bullet.id;loadGuidedBullet();
-  }catch(e){alert(e.message)}
+  }catch(e){inlineMessage(e.message)}
 };
 $('applyGuided').onclick=()=>{
   try{
@@ -455,7 +476,7 @@ $('applyGuided').onclick=()=>{
       throw Error('Stage the revision and confirm it against your verified master.');
     const changes=FolioSource.changes(job.profile,stagedProfile);
     applyReviewed(stagedProfile,changes,guidedReviews);
-  }catch(e){alert(e.message)}
+  }catch(e){inlineMessage(e.message)}
 };
 $('importJob').onchange=async e=>{
   try{
@@ -465,7 +486,7 @@ $('importJob').onchange=async e=>{
     newPosting(j,null);
     await stageMaster(e.target.files[0]);
 
-  }catch(err){alert(err.message)}
+  }catch(err){inlineMessage(err.message)}
 };
 
 FolioDiagnostics.install();
