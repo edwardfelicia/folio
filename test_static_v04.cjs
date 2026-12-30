@@ -91,7 +91,9 @@ Mechanical Engineering, Example University.
   await page.locator('#localMaster').setInputFiles({name:'master.json',mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify({profile:fixture,proceed:true,verified:true}))});
   await page.locator('#reviewMaster button').waitFor();
-  assert.equal(await page.locator('#reviewMaster input:checked').count(),0);
+  assert.equal(await page.locator('#reviewMaster input[data-bullet]:checked').count(),0);
+  assert.ok(await page.locator('#reviewMaster input:checked').count()<=1,
+    'Only the nonapproval remember-master checkbox may be checked by default.');
   assert.equal(await page.locator('#reviewMaster textarea').first().inputValue(),fixture.version);
   assert.ok(await page.locator('#reviewMaster input[data-bullet]').count()>0);
   assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth))<=377);
