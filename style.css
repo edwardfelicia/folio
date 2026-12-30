@@ -19,3 +19,16 @@ header #status{margin-left:0;max-width:240px;white-space:nowrap;overflow:hidden;
 @media(max-width:880px){#version{margin-left:auto}.pdf-preview{height:540px}header #status{max-width:100%}}
 
 #workflow{overflow-wrap:anywhere} #workflow .row{flex-wrap:wrap} #workflow select,#workflow input{max-width:100%;min-width:0} #workflow button{white-space:normal} #flowStatus,#history{white-space:pre-line} #reviewMaster textarea{font:inherit} #health{color:#116352;font-weight:600}
+
+/* Agent-focused fast path and unobtrusive in-page confirmations. */
+#inlineNotice{min-height:0;margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#275a50;font-size:13px}
+#inlineNotice[data-kind="error"]{color:#a42b2b}
+#inlineConfirm{background:#fff7ea;border:1px solid #e9bd72;border-radius:8px;padding:12px;margin:10px 0}
+#inlineConfirm[hidden]{display:none}
+#inlineConfirm button{margin-right:8px}
+#agentState{margin-top:22px}
+#compactStatus{font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:250px;overflow:auto}
+#jobOverrides{margin:10px 0}
+#runJob{margin-top:6px}
+#markInstructions{margin:8px 0}
+[data-agent="requirement-type"],[data-agent="requirement-status"]{max-width:calc(50% - 8px)}
