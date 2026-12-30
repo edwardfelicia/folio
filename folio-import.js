@@ -107,7 +107,7 @@
         const roleName=header.split('|').map(x=>x.trim());
         const role=parent&&inline?
           {company:parent,title:header}:
-          {company:roleName[0]||'',title:roleName.slice(1).join(' | ')||'Role title requires review'};
+          {company:roleName[0]||'',title:roleName.slice(1).join(' | ')||''};
         const start=inline?inline[2]:standalone[1],end=inline?inline[3]:standalone[2];
         active={id:'r'+String(roles.length+1).padStart(2,'0'),company:role.company,
           title:role.title,start,end,bullets:[]};
@@ -143,8 +143,9 @@
       roles:viable};
     if(education){
       profile.certifications=education.split(/(?=Career Essentials|Fundamentals|Atlassian|Scrum Foundation|Remote Work|ClickUp)/i)
-        .slice(1).join(' ').trim() || 'Review credentials in education; no separate credential was inferred.';
+        .slice(1).join(' ').trim() || '';
     }
+    if(!profile.certifications)warning.push('Credentials not independently detected. Copy verified credentials from source or leave blank until resolved.');
     return {profile,warnings:warning,raw:text,
       approved:false,sourceIsUnverified:true,detectedRoles:viable.length};
   }
