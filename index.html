@@ -48,6 +48,13 @@
 <p><a href="https://drive.google.com/drive/folders/16jqZSE0HfeDCG4tTGlYsCekPaw_XG67-" target="_blank" rel="noopener noreferrer">Destination: EJ Resume (Google Drive)</a></p>
 <label>Google OAuth web client ID (public ID, not a secret)<input id="googleClientId" autocomplete="off" placeholder="123456789-abc.apps.googleusercontent.com"></label>
 <div class="row"><button id="connectDrive">Connect Google Drive</button><button id="disconnectDrive">Disconnect</button><button id="chooseLocalDrive">Choose synced Drive folder on this computer</button></div>
+<details id="driveAdvanced"><summary>One-time Google Drive folder permission setup</summary>
+<p>Use a Google Cloud Web Application OAuth client authorized for https://edwardfelicia.github.io and http://127.0.0.1:8746. Restrict the browser API key to these origins and enable Google Picker. Enter public client identifiers only, NEVER a client secret. Connect Google, then select the exact EJ Resume folder once in Google Picker.</p>
+<label>Google Picker browser API key<input id="googleApiKey" autocomplete="off" placeholder="Restricted browser API key"></label>
+<label>Google Cloud project number<input id="googleAppId" autocomplete="off" placeholder="Project number (digits only)"></label>
+<button id="authorizeFolder">Choose EJ Resume in Google Picker</button>
+<p><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud credentials setup</a></p>
+</details>
 <label class="check"><input type="checkbox" id="autoDrive" checked>Auto-save approved exports after I confirm both pages</label>
 <button id="saveDrive" class="primary">Save approved package to EJ Resume now</button>
 <pre id="driveStatus" role="status" aria-live="polite">Connect Google once, or choose the synced EJ Resume folder on this computer. A Google OAuth Web Client ID and one-time folder access may be required.</pre>
