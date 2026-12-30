@@ -131,7 +131,11 @@
     return m.pages;
   }
   function pick(job){
-    const profile=job.profile;if(!profile?.roles?.length)throw Error('Load a reviewed master first.');
+    const source=job.profile;if(!source?.roles?.length)throw Error('Load a reviewed master first.');
+    const profile={...source};
+    for(const field of ['headline','summary','skills'])
+      if(typeof job.overrides?.[field]==='string'&&job.overrides[field].trim())
+        profile[field]=job.overrides[field].trim();
     const selected=Object.fromEntries(profile.roles.map(role=>[role.id,
       role.bullets.filter(b=>b.approved===true).map(b=>b.id)]));
     const dropped=[];
