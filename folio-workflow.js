@@ -157,14 +157,21 @@ async function master(force=false){
   D.rememberId('master',chosen);
   $('masterId').value=chosen;
   notifyFlow('Checking saved master ID and revision...');
-  const checked=await D.source(chosen);
+  let checked,actualId=chosen;
+  try{checked=await D.source(actualId);}
+  catch(err){
+    if(err.status!==403&&err.status!==404)throw err;
+    notifyFlow('The remembered master needs Google access again. Choose that exact file once.');
+    actualId=await D.pick('master');checked=await D.source(actualId);
+    D.rememberId('master',actualId);$('masterId').value=actualId;
+  }
   if(before!==job)return;
-  if(!force&&cached?.ref?.id===chosen&&
+  if(!force&&cached?.ref?.id===actualId&&
      String(cached.ref.version)===String(checked.version)&&
      cached.ref.hash===checked.sha256Checksum){
     return selectMaster(clone(cached.profile),cached.ref);
   }
-  const {file,ref}=await D.readMaster(chosen);
+  const {file,ref}=await D.readMaster(actualId);
   if(before!==job)return;
   await stageMaster(file,ref);
 }
@@ -186,8 +193,15 @@ async function loadJobs(force){
   if(!D.isConnected())await D.ensureConnected();
   const sheet=!force&&(readLocal(sheetKey)||D.knownId('tracker'))||await D.pick('tracker');
   notifyFlow('Checking Jobs, archives and Folio records…');
-  const {jobs}=await T.read(sheet);
-  localStorage.setItem(sheetKey,JSON.stringify(sheet));D.rememberId('tracker',sheet);
+  let trackerId=sheet, data;
+  try{data=await T.read(trackerId);}
+  catch(err){
+    if(err.status!==403&&err.status!==404)throw err;
+    notifyFlow('The remembered tracker needs Google access again. Choose it once.');
+    trackerId=await D.pick('tracker');data=await T.read(trackerId);
+  }
+  const {jobs}=data;
+  localStorage.setItem(sheetKey,JSON.stringify(trackerId));D.rememberId('tracker',trackerId);
   const menu=$('chooseJob');
   menu.replaceChildren(new Option('Choose an open job ('+jobs.length+')',''));
   jobs.forEach((j,i)=>menu.add(new Option(j.employer+' · '+j.title+(j.duplicates.length?' · Check history':''),String(i))));
@@ -195,7 +209,7 @@ async function loadJobs(force){
     const j=jobs[menu.value];
     if(!j||!leave())return;
     if(j.ambiguous)throw Error('Conflicting job IDs or intake URL. Resolve in the tracker.');
-    newPosting({...j,jobId:j.id},{sheet,jobId:j.id,rowHash:await T.fingerprint(j)});
+    newPosting({...j,jobId:j.id},{sheet:trackerId,jobId:j.id,rowHash:await T.fingerprint(j)});
     $('history').textContent='Job '+j.id+' · '+j.previous+' previous packages\n'+
       (j.duplicates.length?'Check possible duplicates before Proceed\n'+j.duplicates.map(r=>r.join(' · ')).join('\n'):'No matching tracker or archive rows.')+
       (j.posting?'':'\nFull posting missing. Verify and supply it before Proceed.')+
