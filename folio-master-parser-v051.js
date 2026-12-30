@@ -107,7 +107,7 @@
       }else if(!role)warnings.push('Unmapped experience line: '+line.slice(0,65));
     }
     const num=roles.reduce((n,r)=>n+r.bullets.length,0);
-    if(roles.length<2||num<3)throw Error('Master PDF extraction did not map roles and bullets ('+
+    if(!roles.length||!num)throw Error('Master PDF extraction did not map roles and bullets ('+
       roles.length+' roles, '+num+' bullets). Use the prepared master JSON instead of rebuilding by hand.');
     if(roles.some(r=>!r.bullets.length))warnings.push('Some dated roles had no detected bullets. Check against the source PDF.');
     if(!contact)warnings.push('No verified contact detected; review the source file.');
