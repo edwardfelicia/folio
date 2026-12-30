@@ -67,7 +67,7 @@
         else if(companyHeading && before.includes(company+' | '))
           createRole(before.split('|').slice(1).join(' | ').trim(),startDate,endDate);
         else if(companyHeading && before===company)
-          createRole('Role title needs verification',startDate,endDate);
+          {role=null;warnings.push('Role title not independently detected for '+company+'. Review the original PDF or use the prepared JSON.');}
         else if(companyHeading && before!==company && lastWasBullet===false &&
                 /\b(?:Project Manager|Trainee|Supervisor|Consultant)\b/i.test(before))
           createRole(before,startDate,endDate);
@@ -86,7 +86,8 @@
             company=parts[0];companyDate=[unadorned[1],unadorned[2]];role=null;
           }else {
             company=parts[0];
-            createRole(parts.slice(1).join(' | ')||'Role title requires review',unadorned[1],unadorned[2]);
+            if(parts.slice(1).join(' | '))createRole(parts.slice(1).join(' | '),unadorned[1],unadorned[2]);
+            else {role=null;warnings.push('Missing title under '+company+'. Use prepared JSON.');}
           }
         }else warnings.push('Date without preceding company: '+line);
         lastWasBullet=false;continue;
