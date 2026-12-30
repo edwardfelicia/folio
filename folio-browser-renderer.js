@@ -4,6 +4,7 @@
    The Python renderer remains available on localhost. */
 (function (host) {
   const utf8 = s => new TextEncoder().encode(s);
+  const Fit = typeof window!=='undefined'?window.FolioFit:require('./folio-layout-v051.js');
   const assert = (ok, why) => { if (!ok) throw Error(why); };
   const normalize = s => String(s || '').replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"').replace(/\u2013/g, '-').replace(/\s+/g, ' ').trim();
@@ -74,67 +75,14 @@
     }
     return [...text].reduce((n,ch)=>n+size*(/[MW@]/.test(ch)?.85:/[il.,':]/.test(ch)?.25:.54),0);
   }
-  function layout(profile, selected) {
-    const groups = [];
-    const group = () => groups.push([]);
-    function add(value,size=11,bold=false,space=5,indent=0,color='#203349',hanging=0) {
-      const words = clean(value).split(' ');
-      const lines = [];
-      for (const word of words) {
-        const n = lines.length-1;
-        const offset = indent + (n>0?hanging:0);
-        if (n>=0 && width(lines[n]+' '+word,size,bold)<=499-offset)
-          lines[n] += ' '+word;
-        else {
-          const next = indent+(lines.length?hanging:0);
-          assert(width(word,size,bold)<=499-next, 'Shorten a long word or URL.');
-          lines.push(word);
-        }
-      }
-      lines.forEach((text,i)=>{
-        groups.at(-1).push({text,size,bold,indent:indent+(i?hanging:0),color,
-          step:size*1.36+(i===lines.length-1?space:0),last:i===lines.length-1});
-      });
-    }
-    const section = title => add(title,14,true,6,0,'#006b60');
-    group();add(profile.name,24,true,2);
-    add(profile.headline,14,true,3,0,'#006b60');
-    add('Philippines | '+profile.contact,10,false,15);
-    section('Summary');add(profile.summary,11,false,14);
-    for (const [index, role] of profile.roles.entries()) {
-      group();
-      if (index===0) section('Experience');
-      add(role.title+' | '+role.company,12,true,2);
-      add(role.start+' - '+role.end,10,false,6,0,'#466076');
-      const bulletMap=new Map(role.bullets.map(b=>[b.id,b.text]));
-      for (const id of selected[role.id])
-        add('- '+bulletMap.get(id),11,false,5,8,'#203349',width('- ',11,false));
-      groups.at(-1).at(-1).step+=9;
-    }
-    for(const field of ['skills','certifications','education']){
-      group();section(field.charAt(0).toUpperCase()+field.slice(1));
-      add(profile[field],11,false,12);
-    }
-    const height = blocks => blocks.flat().reduce((n,x)=>n+x.step,0);
-    assert(groups.length>=4,'Need at least one role and qualifications.');
-    let split=2, min=Infinity;
-    for(let i=2;i<groups.length;i++){
-      const balance=Math.max(height(groups.slice(0,i)),height(groups.slice(i)));
-      if(balance<min){min=balance;split=i;}
-    }
-    const pages=[groups.slice(0,split),groups.slice(split)];
-    assert(Math.max(...pages.map(height))<=708,
-      'Two-page overflow. Shorten or deselect lower-priority source bullets.');
-    assert(Math.min(...pages.map(height))>=150,
-      'Too little content to make a balanced two-page résumé.');
-    return pages;
-  }
+  function layout(profile,selected,job={}){return Fit.layout(profile,selected,job);}
   const asciiPDF = text => Array.from(text).map(ch=>{
     const n=ch.charCodeAt(0);
     if(ch==='('||ch===')'||ch==='\\')return '\\'+ch;
     if(n<32 || n>126)return '\\'+n.toString(8).padStart(3,'0');
     return ch;
   }).join('');
+  const PAGE_TOP=Fit.PAGE_HEIGHT-Fit.MARGIN;
   function pdfBytes(pages,profile) {
     const objects = [];
     const put=(i,s)=>objects[i-1]=s;
@@ -144,12 +92,12 @@
     put(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     for(let pi=0;pi<2;pi++){
       put(pi===0?5:7,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(pi===0?6:8)+' 0 R >>');
-      let y=750, cmds=[];
+      let y=PAGE_TOP, cmds=[];
       for(const group of pages[pi])for(const row of group){
         const [r,g,b]=hex(row.color);
         cmds.push('BT /F'+(row.bold?'2':'1')+' '+row.size+' Tf '+
           r.toFixed(4)+' '+g.toFixed(4)+' '+b.toFixed(4)+' rg '+
-          (50+row.indent).toFixed(2)+' '+(y-row.size).toFixed(2)+
+          (Fit.MARGIN+row.indent).toFixed(2)+' '+(y-row.size).toFixed(2)+
           ' Td ('+asciiPDF(row.text)+') Tj ET');
         y-=row.step;
       }
@@ -157,7 +105,7 @@
       put(pi===0?6:8,'<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');
     }
     put(9,'<< /Title ('+asciiPDF(profile.name+' | Resume')+
-      ') /Author ('+asciiPDF(profile.name)+') /Producer (Folio browser v0.4) >>');
+      ') /Author ('+asciiPDF(profile.name)+') /Producer (Folio browser v0.5.1) >>');
     let pdf='%PDF-1.4\n',offsets=[0];
     for(let i=0;i<objects.length;i++){
       offsets.push(pdf.length);
@@ -202,34 +150,39 @@
   }
   const xml = text => String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;')
     .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  function paragraph(rows) {
-    const first=rows[0],last=rows.at(-1),text=rows.map(row=>row.text).join(' ');
-    const bullet=text.startsWith('- ')&&first.indent>=7;
-    const indent=bullet?'<w:ind w:left="330" w:hanging="170"/>':
+  function paragraph(rows,pageBreakBefore=false) {
+    const first=rows[0],last=rows.at(-1),isBullet=first.kind==='bullet';
+    const hang=Fit.textWidth('- ',first.size);
+    const indent=isBullet?
+      '<w:ind w:left="'+Math.round((first.indent+hang)*20)+
+      '" w:hanging="'+Math.round(hang*20)+'"/>':
       '<w:ind w:left="'+Math.round(first.indent*20)+'"/>';
-    const after=Math.max(0,Math.round((last.step-last.size*1.36)*20));
-    return '<w:p><w:pPr>'+indent+'<w:spacing w:after="'+after+
-      '" w:line="270" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'+
-      '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'+
+    const after=Math.max(0,Math.round((last.step-last.size*1.2)*20));
+    const body=rows.map((row,i)=>[
+      i?'<w:br/>':'','<w:t xml:space="preserve">',xml(row.text),'</w:t>'
+    ].join('')).join('');
+    return '<w:p><w:pPr>'+ (pageBreakBefore?'<w:pageBreakBefore/>':'')+
+      indent+'<w:spacing w:after="'+after+'" w:line="288" w:lineRule="auto"/>'+
+      '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'+
       (first.bold?'<w:b/>':'')+'<w:sz w:val="'+Math.round(first.size*2)+'"/>'+
       '<w:color w:val="'+first.color.slice(1).toUpperCase()+'"/></w:rPr>'+
-      '<w:t xml:space="preserve">'+xml(text)+'</w:t></w:r></w:p>';
+      body+'</w:r></w:p>';
   }
   function docxBytes(pages) {
     const body=[];
     for(let p=0;p<pages.length;p++){
-      if(p)body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      let firstOnPage=true;
       for(const block of pages[p]) {
         let lines=[];
         for(const row of block){
           lines.push(row);
-          if(row.last){body.push(paragraph(lines));lines=[];}
+          if(row.last){body.push(paragraph(lines,p===1&&firstOnPage));firstOnPage=false;lines=[];}
         }
         assert(!lines.length,'A source paragraph was not finished.');
       }
     }
     body.push('<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'+
-      '<w:pgMar w:top="950" w:right="1037" w:bottom="950" w:left="1037"/>'+
+      '<w:pgMar w:top="864" w:right="864" w:bottom="864" w:left="864"/>'+
       '</w:sectPr>');
     const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
       '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
@@ -263,14 +216,21 @@
   }
   async function render(job) {
     const {profile,demo}=verify(job);
-    const pages=layout(profile,job.selected);
-    const pdf=pdfBytes(pages,profile),docx=docxBytes(pages);
+    const exportProfile={...profile};
+    for(const name of ['headline','summary','skills']){
+      const value=job.overrides?.[name];
+      if(typeof value==='string'&&value.trim())exportProfile[name]=value.trim();
+    }
+    const measure=Fit.measure(exportProfile,job.selected,job);
+    const pages=layout(exportProfile,job.selected,job);
+    const pdf=pdfBytes(pages,exportProfile),docx=docxBytes(pages);
     const text=pages.map(page=>page.flat().map(row=>row.text).join(' ')).join(' ');
     const name=filename(job,demo);
     assert(pdf.length>500 && docx.length>500,'Generated document was empty.');
     return {filename:name,pdf:base64(pdf),docx_filename:name.replace(/\.pdf$/i,'.docx'),
       docx:base64(docx),images:[],text,
-      ats_checks:{pdf_pages:2,docx_text_roundtrip:'requires independent parser',
+      ats_checks:{pdf_pages:2,pageFit:{pages:2,heights:measure.heights,cap:measure.cap,bodySize:measure.bodySize,fit:measure.fit},
+        docx_text_roundtrip:'requires independent parser',
         pdf_text_roundtrip:'requires independent parser',browser_generated:true}};
   }
   const api={clean,verify,layout,pdfBytes,docxBytes,render,filename};
