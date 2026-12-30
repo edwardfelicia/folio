@@ -31,7 +31,7 @@
   const nonQualificationHeading=/^(?:about (?:us|the role|you)|company|overview|benefits?|perks?|what we offer|how to apply|application process|responsibilities|your (?:responsibilities|tasks|role)|what you(?:'ll| will) do|process|salary|compensation|our team|job description)\s*:?\s*$/i;
   function postingLines(posting){
     const raw=String(posting||'').replace(/\r/g,'').split(/\n/);
-    const out=[];let section='other';
+    const out=[];let section='unknown';
     for(const line of raw){
       const value=line.trim().replace(/^\s*(?:[-*•]|\d+[.)])\s*/,'').trim();
       if(!value)continue;
