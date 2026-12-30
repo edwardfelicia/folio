@@ -83,6 +83,48 @@
     if(/(?:\+?\d[\s().-]*){9,}/.test(profile.contact||'')) issues.push({code:'PHONE',severity:'block',detail:'Phone number must not appear in public contact.'});
     return issues;
   }
+  function exportChecks(job,output){
+    const issues=atsSourceChecks(job?.profile);
+    if(!job?.profile||!output)return [...issues,
+      {code:'EXPORT',severity:'block',detail:'A reviewed document export is required.'}];
+    const text=String(output.text||'').replace(/\s+/g,' ').toLowerCase();
+    for(const label of ['summary','experience','skills','education','certifications']){
+      if(!text.includes(label))issues.push({code:'HEADING_'+label.toUpperCase(),
+        severity:'block',detail:'Missing clear heading: '+label+'.'});
+    }
+    if(output.ats_checks?.pdf_pages!==2)
+      issues.push({code:'PAGES',severity:'block',detail:'Resume must have two verified pages.'});
+    for(const role of job.profile.roles||[]){
+      const approved=new Map((role.bullets||[]).filter(b=>b.approved===true)
+        .map(b=>[b.id,b.text]));
+      for(const id of job.selected?.[role.id]||[]){
+        const selected=approved.get(id);
+        if(!selected)issues.push({code:'APPROVAL',severity:'block',
+          detail:'Selected evidence was not approved: '+role.id+'/'+id});
+        else if(!text.includes(selected.replace(/\s+/g,' ').toLowerCase()))
+          issues.push({code:'CONTENT',severity:'block',
+            detail:'Selected evidence missing from export: '+role.id+'/'+id});
+      }
+      for(const bullet of role.bullets||[]){
+        if(bullet.approved===false && bullet.text?.length>28 &&
+          text.includes(bullet.text.replace(/\s+/g,' ').toLowerCase()))
+          issues.push({code:'UNAPPROVED',severity:'block',
+            detail:'Unapproved text leaked into export: '+role.id+'/'+bullet.id});
+      }
+    }
+    if(output.ats_checks?.browser_generated)
+      issues.push({code:'BROWSER_PARSER',severity:'review',
+        detail:'Independent employer-parser testing is still required; verify Word page count.'});
+    return issues;
+  }
+  function duplicateDrafts(current,drafts=[]){
+    if(!current?.employer||!current?.title)return [];
+    const key=jobKey(current.employer,current.title);
+    return drafts.filter(d=>d.id!==current.id&&
+      (jobKey(d.employer,d.title)===key ||
+        (!!d.url && !!current.url && normalize(d.url)===normalize(current.url))))
+      .map(d=>({id:d.id,title:d.title,employer:d.employer,date:d.date||''}));
+  }
   function handoff(job, files, checks, decisions) {
     const matches=mapRequirements(job.posting,job.profile,decisions);
     const summary=coverage(matches);
@@ -96,7 +138,7 @@
       ats:{checks:checks||[],parserVerification:'pending external ATS validation'},
       privacy:'Local application planning record. Do not post publicly or submit automatically.'};
   }
-  const api={words,normalize,jobKey,digest,classify,requirements,evidencePool,mapRequirements,coverage,atsSourceChecks,handoff};
+  const api={words,normalize,jobKey,digest,classify,requirements,evidencePool,mapRequirements,coverage,atsSourceChecks,exportChecks,duplicateDrafts,handoff};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(host)host.FolioATS=api;
 })(typeof window!=='undefined'?window:null);
