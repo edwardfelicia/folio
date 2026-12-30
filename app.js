@@ -17,6 +17,48 @@ function node(tag,text,parent) {
   parent.append(el);
   return el;
 }
+function inlineMessage(s){
+  const target=$('flowStatus')||$('issue');if(target)target.textContent=String(s);
+  status('Review required');
+}
+function updateAgentStatus(){
+  if(!$('agentStatus')||!job)return;
+  let coverage=null,fit=null;
+  try{if(job.profile)coverage=FolioATS.coverage(mapped());}catch{}
+  try{
+    if(job.profile&&job.selected&&Object.keys(job.selected).length)
+      fit=output?.ats_checks?.pageFit||FolioFit.measure({
+        ...job.profile,...Object.fromEntries(['headline','summary','skills']
+          .filter(k=>job.overrides?.[k]).map(k=>[k,job.overrides[k]]))
+      },job.selected,job);
+  }catch(e){fit={fit:false,error:e.code||'INVALID_LAYOUT',detail:e.details||null};}
+  const links=verifiedManifest?.exports||{};
+  const status={
+    version:'0.5.1',job:{id:job.id||null,trackerId:job.jobId||null,title:job.title||'',selectedFromTracker:!!job.tracker},
+    master:{fileId:job.sourceRef?.id||null,driveVersion:job.sourceRef?.version||null,
+      checksum:job.sourceRef?.hash||null,sourceVersion:job.profile?.version||null,verified:!!job.verified},
+    gate1:job.proceed===true,gate2:'PENDING',requirements:coverage,
+    pageFit:fit?{fit:!!fit.fit,pages:2,bodySize:fit.bodySize||null,
+      heights:fit.heights||null,capacity:fit.cap||null,page:fit.page||null,
+      overBy:fit.overBy||0,dropSuggestions:fit.dropCandidates||[]}:null,
+    review:{pdfAndWord:!!$('visual')?.checked},saved:{
+      pdfId:(links.pdfLink||'').match(/\/d\/([^/]+)/)?.[1]||null,
+      docxId:(links.docxLink||'').match(/\/d\/([^/]+)/)?.[1]||null,
+      handoffId:verifiedManifest?.handoffFileId||null,folder:'EJ Resume',
+      trackerRow:job.trackerFilesRecorded?'verified':'pending'}
+  };
+  $('agentStatus').textContent=JSON.stringify(status);
+}
+function queueConfirm(message,onApprove){
+  const panel=$('inlineConfirm');panel.hidden=false;panel.replaceChildren();
+  node('p',message,panel);
+  const actions=node('div','',panel);actions.className='row';
+  const yes=node('button','Confirm action',actions);
+  const no=node('button','Cancel',actions);
+  yes.dataset.agentAction='confirm';no.dataset.agentAction='cancel';
+  yes.onclick=()=>{panel.hidden=true;panel.replaceChildren();onApprove();};
+  no.onclick=()=>{panel.hidden=true;panel.replaceChildren();inlineMessage('Action canceled.');};
+}
 function status(s){
   if(s!=='Report copied')dirty=s==='Unsaved';
   $('status').textContent=s;
@@ -53,10 +95,12 @@ function openJob(j){
   $('guidedDiff').replaceChildren(); $('guidedVerify').checked=false;
   setupGuided();
   $('library').open=!job.profile;
+  for(const k of ['headline','summary','skills'])$('override'+k[0].toUpperCase()+k.slice(1)).value=j.overrides?.[k]||'';
   list();
   show('job');
   refresh();
   status(j.demo?'Fictional example':saved().some(x=>x.id===j.id)?'Saved locally':'Unsaved');
+  updateAgentStatus();
 }
 function fresh(copy){
   const p=job.demo||job.sourceRef?null:job.profile;
@@ -65,7 +109,7 @@ function fresh(copy){
 }
 function show(page){
   if(page!=='job'&&!ready()){
-    alert('Confirm Proceed, complete the posting and use a reviewed source in Source library.');
+    inlineMessage('Confirm Gate 1, the posting and a reviewed master before opening Evidence or Review.');
     return;
   }
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==page);
@@ -93,17 +137,11 @@ function refresh(){
   $('count').textContent='';
   $('report').textContent='';
   $('issue').textContent=ready()?'Rendering locally…':'Complete the job, confirm Proceed and review your source in Source library.';
+  updateAgentStatus();
   if(!ready())return;
   timer=setTimeout(async()=>{
     try{
-      let data;
-      const local=['127.0.0.1','localhost'].includes(location.hostname);
-      if(local){
-        const res=await fetch('/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(job)});
-        if(res.ok)data=await res.json();
-        else if([404,405,501].includes(res.status))data=await FolioBrowser.render(job);
-        else throw Error((await res.json().catch(()=>({}))).error||'Local renderer rejected the reviewed source.');
-      }else data=await FolioBrowser.render(job);
+      const data=await FolioBrowser.render(job);
       if(token!==revision)return;
       output=data;
       $('issue').textContent='';
@@ -126,9 +164,9 @@ function refresh(){
         node('p','Browser-generated PDF preview. Check both pages, especially wrapping and page breaks.', $('pages'));
       }
       FolioDiagnostics.record('RENDER_OK','ok');
-      report();
+      report();updateAgentStatus();
     }catch(e){if(token===revision){$('issue').textContent=e.message;
-      FolioDiagnostics.record('RENDER_FAILED');}}
+      FolioDiagnostics.record('RENDER_FAILED');updateAgentStatus();}}
   },220);
 }
 function words(s){
@@ -220,6 +258,7 @@ function bullets(){
 function report(){
   $('download').disabled=!output||!$('visual').checked;
   $('downloadDocx').disabled=!output?.docx||!$('visual').checked;
+  updateAgentStatus();
   if(!output)return;
   const lines=mapped().map(r=>{
     const hits=FolioATS.words(r.text).filter(w=>FolioATS.words(output.text).includes(w));
