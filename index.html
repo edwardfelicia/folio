@@ -4,7 +4,7 @@
 <body><header><strong><i>F</i> Folio</strong><span>Résumé builder</span><small id="version" title="Screenshot-friendly app version">v0.4.0</small><small id="status" role="status"></small><button id="save">Save draft</button><button id="download" class="primary" disabled>Download PDF ↓</button><button id="downloadDocx" disabled>Download DOCX ↓</button></header>
 <main><article>
 <div class="row"><select id="drafts" aria-label="Saved drafts"></select><button id="newJob">+ New job</button><button id="duplicate">Duplicate</button><button id="remove">Delete</button></div>
-<div id="tag"></div><h1 id="name"></h1><p id="source"></p>
+<div id="tag"></div><h1 id="name"></h1><p id="source"></p><p id="duplicateNotice" role="status" aria-live="polite"></p>
 <nav><button data-page="job">Posting</button><button data-page="facts">Evidence</button><button data-page="review">Review</button></nav>
 <section id="job">
 <div class="grid"><label>Job title<input id="title"></label><label>Employer (optional)<input id="employer"></label><label>Board<input id="board"></label><label>Application date<input type="date" id="date"></label></div>
