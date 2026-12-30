@@ -25,4 +25,4 @@ jobs:
       - run: FOLIO_REQUIRE_LO=1 node --test test_folio_v04.cjs
       - run: python -m unittest -v
       - run: npm install --no-save playwright@1.66.1 && npx playwright install --with-deps chromium
-      - run: node test_static_v04.cjs
+      - run: node test_static_v04.cjs && node test_v05_browser.cjs
