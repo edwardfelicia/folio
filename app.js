@@ -351,7 +351,7 @@ function applyReviewed(p, changes, reviews){
   job.profile=clone(p);
   job.selected=selected;
   job.ratings=FolioFast.keepDecisions(job.ratings,job.requirements||job.posting,FolioATS);
-  job.verified=true;job.proceed=false;job.sourceRef=null;
+  job.verified=true;job.proceed=false;job.sourceRef=null;job.demo=false;
   $('proceed').checked=false;setupGuided();refresh();
   notice('Master revision updated in place. Gate 1 needs fresh approval; unchanged requirement decisions remain.');
 }
